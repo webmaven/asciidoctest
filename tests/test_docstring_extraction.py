@@ -522,3 +522,62 @@ def test_extract_and_run_docstring_tests_module_runtime_error(tmp_path: pathlib.
     with pytest.raises(RuntimeError) as exc_info:
         extract_and_run_docstring_tests(py_file, mode="explicit")
     assert "Crash on import" in str(exc_info.value)
+
+
+def test_extract_and_run_docstring_tests_combined_style_role():
+    mod = types.ModuleType("test_combined_style_role_mod")
+    mod_code = textwrap.dedent('''\
+        def compute_something():
+            """
+            [source.test,python]
+            ----
+            result = 10 * 5
+            assert result == 50
+            ----
+            """
+            pass
+
+        class SharedWorker:
+            """
+            [source.shared,python]
+            ----
+            worker_id = 42
+            ----
+
+            [source.shared.test,python]
+            ----
+            assert worker_id == 42
+            ----
+            """
+            pass
+    ''')
+    exec(mod_code, mod.__dict__)
+    results = extract_and_run_docstring_tests(mod, mode="explicit")
+    assert results["total"] == 2
+    assert results["passed"] == 2
+    assert results["failed"] == 0
+
+
+def test_extract_and_run_docstring_tests_multiline_attribute_continuation():
+    mod = types.ModuleType("test_multiline_attr_mod")
+    mod_code = textwrap.dedent('''\
+        def documented_function():
+            """
+            Compute important metrics.
+
+            :versionadded: 1.0 \\
+            Added support for async workers and batch execution.
+
+            [source.test,python]
+            ----
+            val = 100
+            assert val == 100
+            ----
+            """
+            pass
+    ''')
+    exec(mod_code, mod.__dict__)
+    results = extract_and_run_docstring_tests(mod, mode="explicit")
+    assert results["total"] == 1
+    assert results["passed"] == 1
+    assert results["failed"] == 0

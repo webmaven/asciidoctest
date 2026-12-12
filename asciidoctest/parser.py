@@ -24,13 +24,13 @@ class SafeTestBlockExtractorVisitor(TestBlockExtractorVisitor):
         title_text = getattr(node, "title_text", None)
         if title_text is not None:
             return str(title_text).strip()
-        title_node = getattr(node, "title", None)
-        if title_node is None:
-            return ""
-        if isinstance(title_node, str):
-            return title_node.strip()
-        inlines = getattr(title_node, "inlines", [])
-        return str("".join(getattr(i, "value", str(i)) for i in inlines)).strip()
+        title = getattr(node, "title", None)
+        if title is not None:
+            plain = getattr(title, "plain_text", None)
+            if plain is not None:
+                return str(plain).strip()
+            return str(title).strip()
+        return ""
 
     def extract(self, node: Any) -> list[TestBlock]:
         self._current_section_id = 0
@@ -71,10 +71,19 @@ class SafeTestBlockExtractorVisitor(TestBlockExtractorVisitor):
                 block.attributes["__section_title__"] = (
                     self._current_section_title or "Document"
                 )
+                block.node = node  # type: ignore[attr-defined]
+                if hasattr(node, "has_marker"):
+                    block.has_marker = node.has_marker  # type: ignore[attr-defined]
+                if hasattr(node, "markers"):
+                    block.markers = node.markers  # type: ignore[attr-defined]
                 if hasattr(node, "has_role"):
                     block.has_role = node.has_role  # type: ignore[attr-defined]
                 if hasattr(node, "roles"):
                     block.roles = node.roles  # type: ignore[attr-defined]
+                if hasattr(node, "stripped_code"):
+                    block.stripped_code = node.stripped_code  # type: ignore[attr-defined]
+                if hasattr(node, "plain_text"):
+                    block.plain_text = node.plain_text  # type: ignore[attr-defined]
 
 
 def _marker_present(block: Any, marker: str) -> bool:
@@ -82,15 +91,31 @@ def _marker_present(block: Any, marker: str) -> bool:
     Inspects a block's attributes, roles, and positional parameters
     to determine if it carries the given marker, case-insensitively.
     """
+    has_marker_fn = getattr(block, "has_marker", None)
+    if callable(has_marker_fn) and has_marker_fn(marker, case_sensitive=False):
+        return True
+
+    node = getattr(block, "node", None)
+    if (
+        node is not None
+        and hasattr(node, "has_marker")
+        and node.has_marker(marker, case_sensitive=False)
+    ):
+        return True
+
     has_role_fn = getattr(block, "has_role", None)
     if callable(has_role_fn):
-        if (
-            has_role_fn(marker)
-            or has_role_fn(marker.lower())
-            or has_role_fn(marker.upper())
-            or has_role_fn(marker.capitalize())
-        ):
-            return True
+        try:
+            if has_role_fn(marker, include_positional=True):
+                return True
+        except TypeError:
+            if (
+                has_role_fn(marker)
+                or has_role_fn(marker.lower())
+                or has_role_fn(marker.upper())
+                or has_role_fn(marker.capitalize())
+            ):
+                return True
 
     roles = getattr(block, "roles", None)
     if roles is not None and isinstance(roles, (tuple, list, set)):
@@ -125,11 +150,6 @@ def block_has_test_marker(block: Any) -> bool:
     to determine if it has been explicitly marked as a 'test' block.
     Matching is case-insensitive, so ``[source,python,TEST]`` counts too.
     """
-    has_role_fn = getattr(block, "has_role", None)
-    if callable(has_role_fn) and (
-        has_role_fn("test") or has_role_fn("TEST") or has_role_fn("Test")
-    ):
-        return True
     return _marker_present(block, "test")
 
 
@@ -139,11 +159,6 @@ def block_has_shared_marker(block: Any) -> bool:
     to determine if it has been explicitly marked as a 'shared' block.
     Matching is case-insensitive, so ``[source,python,Shared]`` counts too.
     """
-    has_role_fn = getattr(block, "has_role", None)
-    if callable(has_role_fn) and (
-        has_role_fn("shared") or has_role_fn("SHARED") or has_role_fn("Shared")
-    ):
-        return True
     return _marker_present(block, "shared")
 
 
@@ -153,11 +168,6 @@ def block_has_reset_marker(block: Any) -> bool:
     to determine if it has been marked with a 'reset' directive.
     Matching is case-insensitive, so ``[source,python,Reset]`` counts too.
     """
-    has_role_fn = getattr(block, "has_role", None)
-    if callable(has_role_fn) and (
-        has_role_fn("reset") or has_role_fn("RESET") or has_role_fn("Reset")
-    ):
-        return True
     return _marker_present(block, "reset")
 
 
@@ -267,8 +277,10 @@ def extract_docstring_tests(docstring: str, mode: str = "explicit") -> list[Any]
     except Exception:
         return []
 
-    # Always extract all python blocks first
-    all_blocks = doc_doc.extract_tests(language="python", requires_test_marker=False)
+    visitor = SafeTestBlockExtractorVisitor(
+        target_language="python", requires_test_marker=False
+    )
+    all_blocks = visitor.extract(doc_doc.ast)
 
     # Helper to check if a block has explicit 'test', 'shared', or 'reset' markers
     def has_explicit_markers(block: Any) -> bool:

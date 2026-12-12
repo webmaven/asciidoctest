@@ -29,7 +29,7 @@ Writing tutorials or reference guides often requires code examples that build on
 
 AsciiDoctest provides consistent state models across interactive REPL blocks and script blocks.
 
-A Python code block is considered **marked** when it contains the `test`, `shared`, or `reset` keyword inside its block header—either as a positional argument (e.g., `[source,python,test]`), an explicit attribute (e.g., `[source,python,test="true"]`), or a block role (e.g., `[source,python,role="shared"]`).
+A Python code block is considered **marked** when it contains the `test`, `shared`, or `reset` keyword inside its block header—either as a positional argument (e.g., `[source,python,test]`), combined style-role shorthand (e.g., `[source.test,python]`), an explicit attribute (e.g., `[source,python,test="true"]`), or a block role (e.g., `[source,python,role="shared"]`).
 
 Based on these markers, blocks are executed under the following models:
 

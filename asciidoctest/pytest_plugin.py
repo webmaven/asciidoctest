@@ -55,7 +55,7 @@ def pytest_collect_file(
         try:
             content = file_path.read_text("utf-8")
             # Quick pre-filter to keep discovery extremely fast
-            if re.search(r"\[source\s*,\s*python", content):
+            if re.search(r"\[source[^\n\]]*?python", content):
                 return PythonDocstringFile.from_parent(parent, path=file_path)
         except Exception:
             pass

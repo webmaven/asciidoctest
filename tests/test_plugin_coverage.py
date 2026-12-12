@@ -185,6 +185,25 @@ def test_pytest_collect_file_py_with_markers(
     assert isinstance(collector2, PythonDocstringFile)
     assert collector2.path == py2
 
+    # Combined style-role shorthand [source.test,python]
+    py3 = tmp_path / "combined.py"
+    py3.write_text(
+        '"""\n[source.test,python]\n----\n>>> 3\n3\n----\n"""\n', encoding="utf-8"
+    )
+    collector3 = pytest_collect_file(py3, session)
+    assert isinstance(collector3, PythonDocstringFile)
+    assert collector3.path == py3
+
+    # Combined style-role with spaces and id [source.test#myid , python]
+    py4 = tmp_path / "combined_id.py"
+    py4.write_text(
+        '"""\n[source.test#myid , python]\n----\n>>> 4\n4\n----\n"""\n',
+        encoding="utf-8",
+    )
+    collector4 = pytest_collect_file(py4, session)
+    assert isinstance(collector4, PythonDocstringFile)
+    assert collector4.path == py4
+
 
 def test_pytest_collect_file_unreadable_file(request: pytest.FixtureRequest) -> None:
     """pytest_collect_file catches file reading exceptions and returns None."""

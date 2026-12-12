@@ -5,6 +5,18 @@ This document lists notable changes and releases for `asciidoctest`.
 
 == [Unreleased]
 
+=== Added
+
+* **Combined Style-Role Shorthand Support**: Added full support for combined `<style>#<id>.<role>` block attribute lists (such as `[source.test,python]`, `[source.shared,python]`, `[source.reset,python]`, and `[source.test#id,python]`) enabled by `asciidoctrine` #176.
+* **Unified Marker Inspection**: Integrated with `asciidoctrine`'s `Node.markers` and `Node.has_marker()` (Issue #175) for unified, case-insensitive role, style, option, and positional marker queries across AST nodes.
+* **Block Node Metadata Forwarding**: Extracted `TestBlock` objects now expose `node`, `has_marker()`, `markers`, `stripped_code`, and `plain_text` forwarded directly from their underlying AST nodes.
+* **Extended Docstring Pytest Pre-filtering**: Broadened pytest discovery regex in `pytest_plugin.py` to match combined style-role shorthand formats within Python docstrings without sacrificing scan performance.
+
+=== Changed
+
+* **Eliminated Legacy Compatibility Shims**: Streamlined `block_has_test_marker`, `block_has_shared_marker`, `block_has_reset_marker`, and title resolution to delegate directly to `asciidoctrine`'s `Node.has_marker()` and `Node.title_text` APIs.
+* **Unified Docstring Test Extraction**: `extract_docstring_tests()` now utilizes `SafeTestBlockExtractorVisitor` directly on the parsed `doc_doc.ast`, unifying section tracking and metadata attachment across both document and docstring doctests.
+
 === Fixed
 
 * **Case-Insensitive Block Marker Detection (Issue #9)**: Marker attributes (`test`, `shared`, `reset`) are now detected case-insensitively in `[source,python,...]` block roles, positional values, and attribute keys — e.g. `[source,python,Test]`, `[source,python,test,Shared]`, and `[source,python,TEST=...]` all behave identically to their lowercase forms. Matching is whole-word (a role of `testing` does not match `test`), and `shared=none` / `shared=reset` values remain case-insensitive falsy values.
