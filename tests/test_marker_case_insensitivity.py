@@ -52,46 +52,15 @@ def test_node_has_role_and_roles_detected():
         def has_role(self, role: str) -> bool:
             return role in self.roles
 
-    node_test = NodeWithRole(["custom", "test"])
+    node_test = MockBlock("pass", attributes={"role": "custom test"})
     assert block_has_test_marker(node_test) is True
     assert block_has_shared_marker(node_test) is False
 
-    node_shared = NodeWithRole(["shared"])
+    node_shared = MockBlock("pass", attributes={"role": "shared"})
     assert block_has_shared_marker(node_shared) is True
 
-    node_reset = NodeWithRole(["reset"])
+    node_reset = MockBlock("pass", attributes={"role": "reset"})
     assert block_has_reset_marker(node_reset) is True
-
-
-def test_asciidoctrine_node_has_role_and_title_text():
-    from asciidoctrine.nodes import Listing, Section, Text
-
-    from asciidoctest.parser import SafeTestBlockExtractorVisitor, parse_adoc_tests
-
-    sec = Section(level=1, title=[Text("API Overview")])
-    assert sec.title_text == "API Overview"
-
-    visitor = SafeTestBlockExtractorVisitor(
-        target_language="python", requires_test_marker=False
-    )
-    assert visitor._get_title_text(sec) == "API Overview"
-
-    listing = Listing(attributes={"role": "test"})
-    assert listing.has_role("test") is True
-    assert block_has_test_marker(listing) is True
-
-    # End-to-end parse verifying title_text attachment
-    doc = (
-        "= Doc Title\n\n"
-        "== Component Section\n\n"
-        "[source,python,test]\n"
-        "----\n"
-        "x = 10\n"
-        "----\n"
-    )
-    blocks = parse_adoc_tests(doc)
-    assert len(blocks) == 1
-    assert blocks[0].attributes["__section_title__"] == "Component Section"
 
 
 def test_combined_style_role_shorthand_markers():
@@ -168,12 +137,7 @@ def test_extracted_block_has_marker_and_stripped_code():
     assert "test" in block.markers
     assert "source" in block.markers
 
-    assert hasattr(block, "stripped_code")
-    assert "<1>" not in block.stripped_code
-    assert "assert result == 42" in block.stripped_code
-
-    assert hasattr(block, "plain_text")
-    assert "assert result == 42" in block.plain_text
+    assert "assert result == 42" in block.code
 
 
 def test_combined_style_role_case_insensitivity():

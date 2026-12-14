@@ -1,13 +1,19 @@
 import textwrap
 
+from asciidoctest.core import ExecutableBlock
 from asciidoctest.parser import block_get_shared_context, parse_adoc_tests
 from asciidoctest.runner import run_test_blocks
 
 
-class MockBlock:
-    def __init__(self, content, attributes=None):
-        self.content = content
-        self.attributes = attributes or {}
+def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
+    attrs = attributes or {}
+    return ExecutableBlock(
+        language="python",
+        code=content,
+        line=line_number,
+        is_interactive=is_interactive,
+        _attributes=attrs,
+    )
 
 
 def test_section_boundary_resets_shared_state():

@@ -46,10 +46,10 @@ docs = [
 asciidoctest = "asciidoctest.pytest_plugin"
 
 [tool.hatch.build.targets.wheel]
-packages = ["asciidoctest"]
+packages = ["src/asciidoctest"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = ["src"]
 testpaths = [
     "tests",
     "README.adoc",
@@ -60,7 +60,7 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
-source = ["asciidoctest"]
+source = ["src/asciidoctest"]
 omit = ["tests/*"]
 
 [tool.coverage.report]
@@ -86,7 +86,7 @@ cov-report = "coverage report -m"
 lint = "ruff check {args:.}"
 format = "ruff format --check {args:.}"
 format-fix = "ruff format {args:.}"
-typecheck = "mypy asciidoctest {args}"
+typecheck = "mypy src/asciidoctest {args}"
 docs-build = "sphinx-build -b html docs/ docs/_build/html"
 docs-serve = "python -m http.server --directory docs/_build/html"
 

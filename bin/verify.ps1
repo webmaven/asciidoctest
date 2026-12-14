@@ -41,7 +41,7 @@ try {
     try {
         Invoke-Step 'ruff format --check' @('-m', 'ruff', 'format', '--check', '.')
         Invoke-Step 'ruff check' @('-m', 'ruff', 'check', '.')
-        Invoke-Step 'mypy' @('-m', 'mypy', 'asciidoctest')
+        Invoke-Step 'mypy' @('-m', 'mypy', 'src/asciidoctest')
         Invoke-Step 'pytest' @('-m', 'pytest', '-q', '--tb=short')
     } finally {
         if ($null -eq $prevPythonPath) {

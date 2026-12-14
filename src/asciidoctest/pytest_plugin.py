@@ -1,7 +1,5 @@
-import importlib.util
 import pathlib
 import re
-import sys
 from collections.abc import Iterable
 from typing import Any
 
@@ -96,6 +94,8 @@ class AsciiDocFile(pytest.File):
                     yield AsciiDocItem.from_parent(
                         self, name="asciidoctest", blocks=blocks
                     )
+        except ImportError:
+            raise
         except Exception as e:
             raise ValueError(f"Failed to parse AsciiDoc file {self.path}: {e}") from e
 
@@ -174,27 +174,14 @@ class DocstringTestItem(pytest.Item):
             )
 
     def runtest(self) -> None:
-        # Derive a unique, path-based module name to avoid collisions when two
-        # files share the same stem (e.g. pkg_a/utils.py and pkg_b/utils.py).
-        try:
-            rel = self.path.relative_to(self.config.rootpath)
-        except ValueError:
-            rel = self.path
-        module_name = "_asciidoctest_" + "_".join(rel.with_suffix("").parts).replace(
-            "-", "_"
-        ).replace(".", "_")
-        spec = importlib.util.spec_from_file_location(module_name, self.path)
-        if spec is None or spec.loader is None:
-            raise ImportError(f"Could not load spec for {self.path}")
+        from asciidoctest.core import load_module_from_path
 
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
         try:
-            spec.loader.exec_module(module)
+            module = load_module_from_path(self.path)
+        except ImportError:
+            raise
         except Exception as e:
-            raise RuntimeError(f"Error executing module {module_name}: {e}") from e
-        finally:
-            sys.modules.pop(module_name, None)
+            raise RuntimeError(f"Error executing module {self.path}: {e}") from e
 
         # Run docstring tests in a copy of the module's globals dictionary
         globals_copy = dict(module.__dict__)

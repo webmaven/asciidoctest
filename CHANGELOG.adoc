@@ -7,15 +7,19 @@ This document lists notable changes and releases for `asciidoctest`.
 
 === Added
 
+* **Frozen `ExecutableBlock` & `src/asciidoctest/` Layout (`#24`)**: Migrated package to `src/asciidoctest/` layout and replaced `TestBlock` with frozen `ExecutableBlock` reading `Listing.code_line`, `Listing.stripped_code`, `Listing.language`, and `Node.markers` directly.
+* **Native `fast_check` Extraction (`#19`)**: Added `extract_test_blocks(..., fast_check=True)` and `extract_docstring_tests(..., fast_check=True)` to skip Lark parsing when no listing or doctest markers are present.
+* **Package-Aware Module Loader (`#22`)**: Added `load_module_from_path()` with nested `__init__.py` hierarchy resolution, parent package registration, and `sys.modules` isolation for standalone scripts and relative imports.
+* **Pluggable `LanguageRunner` & `context_factory` Hooks (`#24`)**: Added `LanguageRunner` protocol, built-in `"python"` runner, `register_language_runner()`, `language_runners` map, and `context_factory` hook wired into `run_test_blocks()` and `run_adoc_tests()`.
+* **Structured Failure Details**: Populated real `want`, `got`, and `lineno` fields in `TestFailureDetail` across `CustomDocTestRunner` and programmatic `TestSuiteResult` failures.
 * **Combined Style-Role Shorthand Support**: Added full support for combined `<style>#<id>.<role>` block attribute lists (such as `[source.test,python]`, `[source.shared,python]`, `[source.reset,python]`, and `[source.test#id,python]`) enabled by `asciidoctrine` #176.
 * **Unified Marker Inspection**: Integrated with `asciidoctrine`'s `Node.markers` and `Node.has_marker()` (Issue #175) for unified, case-insensitive role, style, option, and positional marker queries across AST nodes.
-* **Block Node Metadata Forwarding**: Extracted `TestBlock` objects now expose `node`, `has_marker()`, `markers`, `stripped_code`, and `plain_text` forwarded directly from their underlying AST nodes.
 * **Extended Docstring Pytest Pre-filtering**: Broadened pytest discovery regex in `pytest_plugin.py` to match combined style-role shorthand formats within Python docstrings without sacrificing scan performance.
 
 === Changed
 
-* **Eliminated Legacy Compatibility Shims**: Streamlined `block_has_test_marker`, `block_has_shared_marker`, `block_has_reset_marker`, and title resolution to delegate directly to `asciidoctrine`'s `Node.has_marker()` and `Node.title_text` APIs.
-* **Unified Docstring Test Extraction**: `extract_docstring_tests()` now utilizes `SafeTestBlockExtractorVisitor` directly on the parsed `doc_doc.ast`, unifying section tracking and metadata attachment across both document and docstring doctests.
+* **Eliminated Legacy Compatibility Shims**: Removed `SafeTestBlockExtractorVisitor`, `_get_title_text`, `_marker_present`, and `align_block_line_numbers()`; unified module resolution and docstring iteration via shared `resolve_module()` and `iter_module_docstrings()` helpers.
+* **Unified Docstring & Document Extraction**: `extract_test_blocks()`, `parse_adoc_tests()`, and `extract_docstring_tests()` now share `_extract_blocks_from_ast()` and `_listing_to_executable_block()` with unified section tracking and metadata attachment.
 
 === Fixed
 

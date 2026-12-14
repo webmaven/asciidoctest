@@ -1,5 +1,12 @@
-from asciidoctest.docstring_extractor import (
+from asciidoctest.core import (
+    ExecutableBlock,
+    LanguageRunner,
     TestFailureDetail,
+    extract_test_blocks,
+    load_module_from_path,
+    register_language_runner,
+)
+from asciidoctest.docstring_extractor import (
     TestSuiteResult,
     extract_and_run_docstring_tests,
     run_adoc_tests,
@@ -18,4 +25,9 @@ __all__ = [
     "test_docstrings",
     "TestSuiteResult",
     "TestFailureDetail",
+    "ExecutableBlock",
+    "LanguageRunner",
+    "register_language_runner",
+    "extract_test_blocks",
+    "load_module_from_path",
 ]

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 from _pytest._code.code import ExceptionInfo
 
+from asciidoctest.core import ExecutableBlock
 from asciidoctest.pytest_plugin import (
     AsciiDocFile,
     AsciiDocItem,
@@ -18,20 +19,15 @@ from asciidoctest.pytest_plugin import (
 from asciidoctest.runner import AsciiDocTestFailure
 
 
-class MockBlock:
-    """Mock test block matching asciidoctest runner requirements."""
-
-    def __init__(
-        self,
-        content: str,
-        is_interactive: bool = False,
-        line_number: int = 1,
-        attributes: dict[str, Any] | None = None,
-    ) -> None:
-        self.content = content
-        self.is_interactive = is_interactive
-        self.line_number = line_number
-        self.attributes = attributes if attributes is not None else {"test": True}
+def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
+    attrs = attributes or {}
+    return ExecutableBlock(
+        language="python",
+        code=content,
+        line=line_number,
+        is_interactive=is_interactive,
+        _attributes=attrs,
+    )
 
 
 # ============================================================================

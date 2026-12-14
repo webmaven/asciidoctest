@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
     - uses: actions/checkout@v4
@@ -55,7 +55,7 @@ jobs:
 
     - name: Run static type checking (Mypy)
       run: |
-        mypy asciidoctest
+        mypy src/asciidoctest
 
     - name: Run test suite and check coverage (Pytest)
       run: |

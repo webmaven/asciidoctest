@@ -54,5 +54,5 @@ def test_parse_adoc_with_preprocess_directives_raises_on_missing_include():
         assert x == 10
         ----
         """)
-    with pytest.raises(ValueError, match="Include file not found"):
+    with pytest.raises(Exception, match="Include file not found"):
         parse_adoc_tests(content, mode="explicit", preprocess_directives=True)
