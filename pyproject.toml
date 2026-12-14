@@ -68,6 +68,9 @@ omit = ["tests/*"]
 show_missing = true
 fail_under = 97
 
+[tool.ruff.format]
+line-ending = "lf"
+
 [tool.mypy]
 strict = true
 python_version = "3.10"
