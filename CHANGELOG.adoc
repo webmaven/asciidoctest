@@ -3,7 +3,7 @@
 
 This document lists notable changes and releases for `asciidoctest`.
 
-== [Unreleased]
+== link:https://pypi.org/project/asciidoctest/0.3.0a1/[0.3.0a1] - 2026-12-17
 
 === Added
 
@@ -18,6 +18,7 @@ This document lists notable changes and releases for `asciidoctest`.
 
 === Changed
 
+* **Dependencies:** Raised minimum required dependencies to `asciidoctrine>=0.3.0a1` and `asciidocstring>=0.2.0a1`.
 * **Eliminated Legacy Compatibility Shims**: Removed `SafeTestBlockExtractorVisitor`, `_get_title_text`, `_marker_present`, and `align_block_line_numbers()`; unified module resolution and docstring iteration via shared `resolve_module()` and `iter_module_docstrings()` helpers.
 * **Unified Docstring & Document Extraction**: `extract_test_blocks()`, `parse_adoc_tests()`, and `extract_docstring_tests()` now share `_extract_blocks_from_ast()` and `_listing_to_executable_block()` with unified section tracking and metadata attachment.
 

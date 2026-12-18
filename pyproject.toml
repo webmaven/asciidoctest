@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "asciidoctest"
-version = "0.2.0a6"
+version = "0.3.0a1"
 description = "Verifiable, stateful, and interactive documentation with AsciiDoc."
 readme = {file = "README.adoc", content-type = "text/plain"}
 requires-python = ">=3.11"
@@ -18,8 +18,8 @@ classifiers = [
     "Framework :: Pytest",
 ]
 dependencies = [
-    "asciidoctrine>=0.2.0a8",
-    "asciidocstring>=0.1.0a11",
+    "asciidoctrine>=0.3.0a1",
+    "asciidocstring>=0.2.0a1",
 ]
 
 [project.urls]
