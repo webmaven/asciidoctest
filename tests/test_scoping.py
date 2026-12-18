@@ -1,5 +1,6 @@
 import textwrap
 
+from asciidoctest.core import ExecutableBlock
 from asciidoctest.parser import (
     block_get_shared_context,
     block_has_reset_marker,
@@ -8,12 +9,15 @@ from asciidoctest.parser import (
 from asciidoctest.runner import run_test_blocks
 
 
-class MockBlock:
-    def __init__(self, content, is_interactive=False, line_number=1, attributes=None):
-        self.content = content
-        self.is_interactive = is_interactive
-        self.line_number = line_number
-        self.attributes = attributes or {}
+def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
+    attrs = attributes or {}
+    return ExecutableBlock(
+        language="python",
+        code=content,
+        line=line_number,
+        is_interactive=is_interactive,
+        _attributes=attrs,
+    )
 
 
 def test_explicit_reset_marker():

@@ -3,10 +3,28 @@
 
 This document lists notable changes and releases for `asciidoctest`.
 
-== [Unreleased]
+== link:https://pypi.org/project/asciidoctest/0.3.0a1/[0.3.0a1] - 2026-12-17
+
+=== Added
+
+* **Frozen `ExecutableBlock` & `src/asciidoctest/` Layout (`#24`)**: Migrated package to `src/asciidoctest/` layout and replaced `TestBlock` with frozen `ExecutableBlock` reading `Listing.code_line`, `Listing.stripped_code`, `Listing.language`, and `Node.markers` directly.
+* **Native `fast_check` Extraction (`#19`)**: Added `extract_test_blocks(..., fast_check=True)` and `extract_docstring_tests(..., fast_check=True)` to skip Lark parsing when no listing or doctest markers are present.
+* **Package-Aware Module Loader (`#22`)**: Added `load_module_from_path()` with nested `__init__.py` hierarchy resolution, parent package registration, and `sys.modules` isolation for standalone scripts and relative imports.
+* **Pluggable `LanguageRunner` & `context_factory` Hooks (`#24`)**: Added `LanguageRunner` protocol, built-in `"python"` runner, `register_language_runner()`, `language_runners` map, and `context_factory` hook wired into `run_test_blocks()` and `run_adoc_tests()`.
+* **Structured Failure Details**: Populated real `want`, `got`, and `lineno` fields in `TestFailureDetail` across `CustomDocTestRunner` and programmatic `TestSuiteResult` failures.
+* **Combined Style-Role Shorthand Support**: Added full support for combined `<style>#<id>.<role>` block attribute lists (such as `[source.test,python]`, `[source.shared,python]`, `[source.reset,python]`, and `[source.test#id,python]`) enabled by `asciidoctrine` #176.
+* **Unified Marker Inspection**: Integrated with `asciidoctrine`'s `Node.markers` and `Node.has_marker()` (Issue #175) for unified, case-insensitive role, style, option, and positional marker queries across AST nodes.
+* **Extended Docstring Pytest Pre-filtering**: Broadened pytest discovery regex in `pytest_plugin.py` to match combined style-role shorthand formats within Python docstrings without sacrificing scan performance.
+
+=== Changed
+
+* **Dependencies:** Raised minimum required dependencies to `asciidoctrine>=0.3.0a1` and `asciidocstring>=0.2.0a1`.
+* **Eliminated Legacy Compatibility Shims**: Removed `SafeTestBlockExtractorVisitor`, `_get_title_text`, `_marker_present`, and `align_block_line_numbers()`; unified module resolution and docstring iteration via shared `resolve_module()` and `iter_module_docstrings()` helpers.
+* **Unified Docstring & Document Extraction**: `extract_test_blocks()`, `parse_adoc_tests()`, and `extract_docstring_tests()` now share `_extract_blocks_from_ast()` and `_listing_to_executable_block()` with unified section tracking and metadata attachment.
 
 === Fixed
 
+* **Pytest Discovery Pre-Filter & Packaging Hygiene (Issue pass:[#23])**: Broadened `pytest_collect_file` pre-filter to discover `.py` docstrings using `[source]` (default Python), `[listing]`, or `>>>` prompts; narrowed file-read error handling to `(OSError, UnicodeDecodeError)`; raised Python floor to `>=3.11`; removed redundant transitive `lark` pin; and made `docs/conf.py` resolve package version dynamically via `importlib.metadata`.
 * **Case-Insensitive Block Marker Detection (Issue #9)**: Marker attributes (`test`, `shared`, `reset`) are now detected case-insensitively in `[source,python,...]` block roles, positional values, and attribute keys — e.g. `[source,python,Test]`, `[source,python,test,Shared]`, and `[source,python,TEST=...]` all behave identically to their lowercase forms. Matching is whole-word (a role of `testing` does not match `test`), and `shared=none` / `shared=reset` values remain case-insensitive falsy values.
 
 * **Accurate Traceback Line Numbers in Non-Interactive Blocks (Issue #5)**: Test block `line_number` values now point at the block's first real content line instead of its opening metadata (attribute line or delimiter). Tracebacks and doctest output from non-interactive test blocks therefore reference true document lines, so an error in a block deep inside a large document points at the actual failing source line.

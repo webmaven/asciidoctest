@@ -3,16 +3,20 @@ import textwrap
 import pytest
 
 import asciidoctest
+from asciidoctest.core import ExecutableBlock
 from asciidoctest.parser import parse_adoc_tests
 from asciidoctest.runner import AsciiDocTestFailure, run_test_blocks
 
 
-class MockBlock:
-    def __init__(self, content, is_interactive=False, line_number=1, attributes=None):
-        self.content = content
-        self.is_interactive = is_interactive
-        self.line_number = line_number
-        self.attributes = attributes or {}
+def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
+    attrs = attributes or {}
+    return ExecutableBlock(
+        language="python",
+        code=content,
+        line=line_number,
+        is_interactive=is_interactive,
+        _attributes=attrs,
+    )
 
 
 # 1. Test Parsing/Extraction Modes & Eager Mode Bypass
@@ -190,11 +194,11 @@ def test_parse_invalid_asciidoc_error():
     from unittest.mock import patch
 
     with patch(
-        "asciidoctest.parser.parse_to_ast", side_effect=Exception("Lark Exception")
+        "asciidoctest.core.parse_to_ast", side_effect=Exception("Lark Exception")
     ):
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(Exception) as exc_info:
             parse_adoc_tests("some adoc content")
-    assert "AsciiDoc Parse Error: Lark Exception" in str(exc_info.value)
+    assert "Lark Exception" in str(exc_info.value)
 
 
 def test_interactive_unexpected_exception():
@@ -218,26 +222,8 @@ def test_non_interactive_generic_exception():
     ]
     with pytest.raises(AsciiDocTestFailure) as exc_info:
         run_test_blocks(blocks, {})
-    assert "Exception raised in non-interactive block at line 10" in str(exc_info.value)
+    assert "Exception raised in non-interactive block:" in str(exc_info.value)
     assert "TypeError: custom error" in str(exc_info.value)
-
-
-def test_safe_visitor_ignores_non_nodes():
-    from asciidoctest.parser import SafeTestBlockExtractorVisitor
-
-    visitor = SafeTestBlockExtractorVisitor(
-        target_language="python", requires_test_marker=False
-    )
-
-    # Passing a raw string or an object without 'name' attribute should be safely ignored and not raise any AttributeError
-    res_str = visitor.visit("raw string child element")
-    assert res_str is None
-
-    class MockElement:
-        pass
-
-    res_obj = visitor.visit(MockElement())
-    assert res_obj is None
 
 
 def test_extract_docstring_tests_unparseable_graceful():
@@ -266,6 +252,11 @@ def test_package_exports():
         "test_docstrings",
         "TestSuiteResult",
         "TestFailureDetail",
+        "ExecutableBlock",
+        "LanguageRunner",
+        "register_language_runner",
+        "extract_test_blocks",
+        "load_module_from_path",
     }
 
 

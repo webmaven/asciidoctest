@@ -1,13 +1,14 @@
+import importlib.metadata
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(".."))
+sys.path.insert(0, os.path.abspath("../src"))
 
 project = "asciidoctest"
 copyright = "2026, Michael R. Bernstein"
 author = "Michael R. Bernstein"
-version = "0.2"
-release = "0.2.0a4"
+release = importlib.metadata.version("asciidoctest")
+version = ".".join(release.split(".")[:2])
 
 extensions = [
     "sphinx_asciidoctrine",

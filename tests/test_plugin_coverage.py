@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 from _pytest._code.code import ExceptionInfo
 
+from asciidoctest.core import ExecutableBlock
 from asciidoctest.pytest_plugin import (
     AsciiDocFile,
     AsciiDocItem,
@@ -18,20 +19,15 @@ from asciidoctest.pytest_plugin import (
 from asciidoctest.runner import AsciiDocTestFailure
 
 
-class MockBlock:
-    """Mock test block matching asciidoctest runner requirements."""
-
-    def __init__(
-        self,
-        content: str,
-        is_interactive: bool = False,
-        line_number: int = 1,
-        attributes: dict[str, Any] | None = None,
-    ) -> None:
-        self.content = content
-        self.is_interactive = is_interactive
-        self.line_number = line_number
-        self.attributes = attributes if attributes is not None else {"test": True}
+def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
+    attrs = attributes or {}
+    return ExecutableBlock(
+        language="python",
+        code=content,
+        line=line_number,
+        is_interactive=is_interactive,
+        _attributes=attrs,
+    )
 
 
 # ============================================================================
@@ -184,6 +180,25 @@ def test_pytest_collect_file_py_with_markers(
     collector2 = pytest_collect_file(py2, session)
     assert isinstance(collector2, PythonDocstringFile)
     assert collector2.path == py2
+
+    # Combined style-role shorthand [source.test,python]
+    py3 = tmp_path / "combined.py"
+    py3.write_text(
+        '"""\n[source.test,python]\n----\n>>> 3\n3\n----\n"""\n', encoding="utf-8"
+    )
+    collector3 = pytest_collect_file(py3, session)
+    assert isinstance(collector3, PythonDocstringFile)
+    assert collector3.path == py3
+
+    # Combined style-role with spaces and id [source.test#myid , python]
+    py4 = tmp_path / "combined_id.py"
+    py4.write_text(
+        '"""\n[source.test#myid , python]\n----\n>>> 4\n4\n----\n"""\n',
+        encoding="utf-8",
+    )
+    collector4 = pytest_collect_file(py4, session)
+    assert isinstance(collector4, PythonDocstringFile)
+    assert collector4.path == py4
 
 
 def test_pytest_collect_file_unreadable_file(request: pytest.FixtureRequest) -> None:

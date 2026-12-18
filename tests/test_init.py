@@ -32,6 +32,11 @@ def test_all_attribute_contents() -> None:
         "test_docstrings",
         "TestSuiteResult",
         "TestFailureDetail",
+        "ExecutableBlock",
+        "LanguageRunner",
+        "register_language_runner",
+        "extract_test_blocks",
+        "load_module_from_path",
     ]
     assert hasattr(asciidoctest, "__all__")
     assert isinstance(asciidoctest.__all__, list)

@@ -1,10 +1,9 @@
-import inspect
 import pathlib
-import sys
 import types
 import unittest
 from typing import Any
 
+from asciidoctest.core import iter_module_docstrings, resolve_module
 from asciidoctest.parser import extract_docstring_tests, parse_adoc_tests
 from asciidoctest.runner import run_test_blocks
 
@@ -91,54 +90,21 @@ def DocTestSuite(module: str | types.ModuleType, **kwargs: Any) -> unittest.Test
     """
     mode = kwargs.get("mode", "explicit")
 
-    if isinstance(module, str):
-        if module in sys.modules:
-            mod = sys.modules[module]
-        else:
-            mod = __import__(module, globals(), locals(), ["*"])
-    else:
-        mod = module
-
+    mod = resolve_module(module)
     suite = unittest.TestSuite()
-    discovered: set[int] = set()
 
-    def process_object(name: str, obj: Any) -> None:
-        if id(obj) in discovered:
-            return
-        discovered.add(id(obj))
-
-        docstring = inspect.getdoc(obj)
-        if docstring:
-            try:
-                tests = extract_docstring_tests(docstring, mode=mode)
-                if tests:
-                    # Capture current module globals dict
-                    test_case = DocstringTestCase(
-                        name=f"Docstring_{name}",
-                        blocks=tests,
-                        module_globals=mod.__dict__,
-                        description=f"Docstring tests for {name}",
-                    )
-                    suite.addTest(test_case)
-            except Exception:
-                pass
-
-    # Process the module docstring
-    process_object(mod.__name__, mod)
-
-    # Process members of the module
-    for attr_name, member in inspect.getmembers(mod):
-        # Keep only objects belonging to this module
-        if hasattr(member, "__module__") and member.__module__ != mod.__name__:
-            continue
-
-        if inspect.isclass(member):
-            process_object(f"{mod.__name__}.{attr_name}", member)
-            for sub_name, sub_member in inspect.getmembers(
-                member, predicate=inspect.isroutine
-            ):
-                process_object(f"{mod.__name__}.{attr_name}.{sub_name}", sub_member)
-        elif inspect.isroutine(member):
-            process_object(f"{mod.__name__}.{attr_name}", member)
+    for name, docstring in iter_module_docstrings(mod):
+        try:
+            tests = extract_docstring_tests(docstring, mode=mode)
+            if tests:
+                test_case = DocstringTestCase(
+                    name=f"Docstring_{name}",
+                    blocks=tests,
+                    module_globals=mod.__dict__,
+                    description=f"Docstring tests for {name}",
+                )
+                suite.addTest(test_case)
+        except Exception:
+            pass
 
     return suite
