@@ -36,11 +36,7 @@ test = [
     "ruff>=0.1.0",
     "mypy>=1.0.0",
 ]
-docs = [
-    "sphinx>=7.0.0",
-    "sphinx-asciidoctrine>=0.1.0a1; python_version >= '3.14'",
-    "sphinx-rtd-theme>=2.0.0",
-]
+docs = ["golem-docs>=0.2.0a1"]
 
 [project.entry-points.pytest11]
 asciidoctest = "asciidoctest.pytest_plugin"
@@ -87,8 +83,8 @@ lint = "ruff check {args:.}"
 format = "ruff format --check {args:.}"
 format-fix = "ruff format {args:.}"
 typecheck = "mypy src/asciidoctest {args}"
-docs-build = "sphinx-build -b html docs/ docs/_build/html"
-docs-serve = "python -m http.server --directory docs/_build/html"
+docs-build = "golem build --clean {args}"
+docs-serve = "golem serve {args}"
 
 [tool.ruff]
 target-version = "py311"
@@ -97,5 +93,33 @@ line-length = 88
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["S102", "E501"]
+
+[tool.golem.site]
+title = "AsciiDoctest Documentation"
+author = "Michael R. Bernstein"
+
+[tool.golem.build]
+content_dir = "docs"
+output_dir = "dist"
+theme = "malachite"
+
+[tool.golem.plugins]
+plugins = [
+    "golem.plugins.apidoc",
+    "golem.plugins.source_links:SourceLinksPlugin",
+    "golem.plugins.nav_helpers:NavigationHelpersPlugin",
+]
+
+[tool.golem.plugins.source_links]
+branch = "main"
+docs_dir = "docs"
+
+[tool.golem.plugins.nav_helpers]
+home_title = "Home"
+
+[tool.golem.api]
+packages = ["asciidoctest"]
+output_dir = "api"
+max_resolve_depth = 0
 
 

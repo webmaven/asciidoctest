@@ -5,15 +5,6 @@
 
 Welcome to the official documentation for **link:https://github.com/webmaven/asciidoctest[AsciiDoctest]** — the executable documentation runner and narrative testing tool for link:https://asciidoc.org/[AsciiDoc] (`.adoc`) files and link:https://www.python.org/[Python] docstrings.
 
-[toctree, %hidden]
---
-getting-started
-state-models
-developer-handbook
-security
-changelog
---
-
 == What is AsciiDoctest?
 
 AsciiDoctest parses, collects, and verifies Python code blocks directly from AsciiDoc (`.adoc`) documents and Python docstrings. It uses AST-based structural parsing powered by link:https://github.com/webmaven/asciidoctrine[asciidoctrine] and link:https://github.com/webmaven/asciidocstring[asciidocstring] to ensure that your tutorials, user guides, and docstrings remain continuously accurate and verified against your codebase.

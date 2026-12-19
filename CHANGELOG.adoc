@@ -3,6 +3,12 @@
 
 This document lists notable changes and releases for `asciidoctest`.
 
+== Unreleased
+
+=== Changed
+
+* **Documentation Portal (Golem Migration):** Migrated documentation build from Sphinx to Golem (`[tool.golem]` in `pyproject.toml`), added GitHub Pages deployment workflow (`.github/workflows/deploy-docs.yml`), and adopted the shared **Malachite** green/gold theme (`themes/malachite/`).
+
 == link:https://pypi.org/project/asciidoctest/0.3.0a1/[0.3.0a1] - 2026-12-17
 
 === Added
