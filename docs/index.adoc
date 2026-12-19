@@ -35,7 +35,7 @@ AsciiDoctest brings AST-level testing to AsciiDoc:
 
 * *AST-Based Parsing* — Uses link:https://github.com/webmaven/asciidoctrine[asciidoctrine] and link:https://github.com/webmaven/asciidocstring[asciidocstring] to parse document syntax trees, preserving source coordinates, block boundaries, and nested elements.
 * *Execution State Models* — Provides consistent state models (`test` for isolated execution, `shared` for stateful sequential guides, and `shared, test` for ephemeral snapshots) across interactive REPL (`>>>`) and script blocks.
-* *Test Runner Integration* — Integrates with link:https://docs.pytest.org/[pytest] through automated test discovery, with standard library link:https://docs.python.org/3/library/unittest.html[unittest] suite adapters (`DocFileSuite`, `DocTestSuite`), and programmatic execution via `run_adoc_tests`.
+* *Test Runner Integration* — Integrates with link:https://docs.pytest.org/[pytest] through automated test discovery, with standard library link:https://docs.python.org/3/library/unittest.html[unittest] suite adapters (`DocFileSuite`, `DocTestSuite`), and programmatic execution via `run_adoc`, `run_adoc_file`, and `run_docstrings`.
 
 == Key Features
 
@@ -43,7 +43,7 @@ AsciiDoctest brings AST-level testing to AsciiDoc:
 * *Flexible Execution Modes*:
   - `explicit` (default): Only executes blocks with `test`, `shared`, or `reset` markers.
   - `eager`: Automatically tests all `[source,python]` listings as isolated blocks when no explicit markers exist in the document.
-* *Test Runner Support* — Direct integration with `pytest`, `unittest`, and programmatic execution via `run_adoc_tests`.
+* *Test Runner Support* — Direct integration with `pytest`, `unittest`, and programmatic execution via `run_adoc`, `run_adoc_file`, and `run_docstrings`.
 
 == Documentation Sections
 

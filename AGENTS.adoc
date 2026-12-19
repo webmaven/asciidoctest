@@ -15,13 +15,15 @@ graph TD
     A[Source Files: .adoc, .py] --> B[pytest_plugin / unittest_integration]
     B --> C[parser.py]
     C --> D[asciidoctrine / asciidocstring]
-    D --> E[TestBlock List]
+    D --> E[ExecutableBlock List]
     E --> F[runner.py]
-    F --> G[CustomDocTestRunner / exec]
+    F --> G[PythonRunner / CustomDocTestRunner / exec]
 ----
 
-* **`parser.py`**: Extracts test blocks using `asciidoctrine` (for standalone documents) and `asciidocstring` (for Python docstrings). Supports `explicit` (default) and `eager` matching.
-* **`runner.py`**: Coordinates execution. Interactive prompts are evaluated via `doctest.DocTestParser` and a custom `doctest.DocTestRunner` subclass. Non-interactive blocks are compiled and run via `exec()`. State is shared sequentially top-to-bottom across consecutive blocks inside a single standalone document.
+* **`core.py`**: Defines `ExecutableBlock`, `TestSuiteResult`, `TestFailureDetail`, `ExecutionMode`, `LanguageRunner`, `register_language_runner()`, and `load_module_from_path()`.
+* **`parser.py`**: Extracts `ExecutableBlock` items via `extract_blocks`, `extract_blocks_file`, and `extract_docstring_tests` using `asciidoctrine` (for standalone documents) and `asciidocstring` (for Python docstrings). Supports `explicit` (default) and `eager` matching.
+* **`runner.py`**: Coordinates execution via `run_blocks` and `PythonRunner`. Interactive prompts are evaluated via `doctest.DocTestParser` and a custom `doctest.DocTestRunner` subclass. Non-interactive blocks are compiled and run via `exec()`. State is shared sequentially top-to-bottom across consecutive blocks inside a single standalone document section.
+* **`docstring_extractor.py`**: Implements `run_adoc`, `run_adoc_file`, and `run_docstrings`.
 * **`pytest_plugin.py`**: Discovers files statically, collects docstrings from Python modules without executing code during discovery, and handles test execution and error formatting for `pytest`.
 * **`unittest_integration.py`**: Wraps test collection and execution in standard library `unittest.TestSuite` adapters (`DocFileSuite` and `DocTestSuite`).
 
@@ -45,9 +47,9 @@ The test suite is structured to achieve maximum coverage and prevent regressions
 * **`tests/test_plugin_coverage.py`**: Advanced pytest integration tests utilizing the `pytester` fixture to test error boundaries (unparseable AsciiDoc collection, syntax errors in python files, imported objects filter, and repr-failure fallbacks).
 * **`tests/test_plugin_collision.py`**: Regression tests for module name collision when two files share the same stem in different directories (Issue #8).
 * **`tests/test_unittest_integration.py`**: Validates standard library `unittest` adapters, nested routines, duplicate discoveries, and class formatting.
-* **`tests/test_api.py`**: Unit tests for `run_adoc_tests`, `extract_and_run_docstring_tests`, `fail_fast` behavior, and `TestSuiteResult` / `TestFailureDetail` TypedDicts (Issues #4, #20).
+* **`tests/test_api.py`**: Unit tests for `run_adoc`, `run_adoc_file`, `run_docstrings`, `extract_blocks`, `extract_blocks_file`, `run_blocks`, `fail_fast` behavior, and frozen `TestSuiteResult` / `TestFailureDetail` dataclasses (Issues #4, #20).
 * **`tests/test_footnotes.py`**: Verifies compatibility with the latest footnote macros (`footnote:[...]`, `footnoteref:[...]`) introduced in `asciidoctrine>=0.1.0a7`.
-* **`tests/integration/test_golem_integration.py`**: Golem-style integration tests exercising the programmatic API end-to-end — shared contexts, `setup_globs`, fail-fast, and module collision isolation (Issue #21).
+* **`tests/integration/test_golem_integration.py`**: Golem-style integration tests exercising the programmatic API end-to-end — shared contexts, `globs`, fail-fast, and module collision isolation (Issue #21).
 
 === Coverage Validation
 To get a full and accurate coverage report including pytest startup plugin registration, use Hatch:
@@ -55,7 +57,7 @@ To get a full and accurate coverage report including pytest startup plugin regis
 [source,bash]
 ----
 hatch run test
-hatch run coverage
+hatch run cov-report
 ----
 
 Or directly via coverage (if not using Hatch):
@@ -90,7 +92,7 @@ Always run through this checklist completely before tagging or uploading a new p
 
 === 1. Dependency Audit
 * [ ] Verify that constraints in `pyproject.toml` are correctly aligned with the latest stable dependency releases.
-* [ ] Ensure `asciidocstring` points to stable pre-release/release versions (e.g. `>=0.1.0a11`), avoiding premature or yanked releases.
+* [ ] Ensure `asciidocstring` points to stable pre-release/release versions (`>=0.2.0a1`), avoiding premature or yanked releases.
 
 === 2. Code Quality and Style
 * [ ] Format code: `hatch run format`
@@ -98,15 +100,15 @@ Always run through this checklist completely before tagging or uploading a new p
 * [ ] Run strict type checking: `hatch run typecheck` (must report zero errors)
 
 === 3. Verification Suite
-* [ ] Run the complete test suite and coverage gate (≥ 97%):
+* [ ] Run the complete test suite and coverage gate (≥ 95%):
   [source,bash]
   ----
   hatch run test
   ----
-* [ ] Confirm coverage does not drop below 97%:
+* [ ] Confirm coverage does not drop below 95%:
   [source,bash]
   ----
-  hatch run coverage
+  hatch run cov-report
   ----
 
 === 4. Lockfile Check

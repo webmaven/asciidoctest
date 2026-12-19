@@ -167,7 +167,7 @@ When a document has multiple top-level sections (`==`), crossing a section bound
 resets the default shared namespace and all named contexts, preventing
 state from leaking between unrelated topics or API groups.
 
-[source,adoc]
+[source,asciidoc]
 ----
 == First Section
 

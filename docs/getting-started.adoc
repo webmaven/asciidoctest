@@ -76,8 +76,8 @@ AsciiDoctest initializes `_fixtureinfo` on its test items (`AsciiDocItem` and `D
 
 === Strategies for Pyodide Frontend Libraries
 
-1. **In-Wasm Direct Test Runners**: Install `asciidoctest` into Pyodide via `micropip` and run tests directly in the Pyodide WebAssembly environment using `DocFileSuite`, `DocTestSuite`, or `extract_and_run_docstring_tests`.
-2. **Host Pytest Bridge**: In host test suites using `pytest-pyodide`, extract doctest blocks using `asciidoctest.parser.parse_adoc_tests` and dispatch them into the browser VM using the driver (e.g., `selenium.run_python`).
+1. **In-Wasm Direct Test Runners**: Install `asciidoctest` into Pyodide via `micropip` and run tests directly in the Pyodide WebAssembly environment using `DocFileSuite`, `DocTestSuite`, or `run_docstrings`.
+2. **Host Pytest Bridge**: In host test suites using `pytest-pyodide`, extract doctest blocks using `asciidoctest.extract_blocks` (or `extract_blocks_file`) and dispatch them into the browser VM using the driver (e.g., `selenium.run_python`).
 3. **Mocked Host Verification**: For fast feedback, mock browser DOM and `js` globals during local `pytest` runs, reserving in-browser Pyodide runs for CI integration stages.
 
 === State Management (`shared` & `reset`) in Pyodide

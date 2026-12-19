@@ -5,8 +5,8 @@
 
 image:https://github.com/webmaven/asciidoctest/actions/workflows/ci.yml/badge.svg[CI Status, link=https://github.com/webmaven/asciidoctest/actions/workflows/ci.yml]
 image:https://img.shields.io/pypi/v/asciidoctest.svg[PyPI Version, link=https://pypi.org/project/asciidoctest/]
-image:https://img.shields.io/badge/python-3.10%2B-blue.svg[Python Version, link=https://www.python.org/]
-image:https://img.shields.io/badge/coverage-97%25-green.svg[Test Coverage]
+image:https://img.shields.io/badge/python-3.11%2B-blue.svg[Python Version, link=https://www.python.org/]
+image:https://img.shields.io/badge/coverage-95%25-green.svg[Test Coverage]
 image:https://img.shields.io/badge/License-Apache_2.0-blue.svg[License, link=https://opensource.org/licenses/Apache-2.0]
 
 link:https://github.com/webmaven/asciidoctest[AsciiDoctest] is an executable documentation runner and narrative testing tool designed to parse, collect, and verify link:https://www.python.org/[Python] code blocks directly from link:https://asciidoc.org/[AsciiDoc] (`.adoc`) files and Python docstrings. It is published on link:https://pypi.org/project/asciidoctest/[PyPI].
@@ -119,28 +119,38 @@ if __name__ == "__main__":
 
 In addition to pytest and unittest runners, AsciiDoctest provides a programmatic API that runs tests without requiring pytest.
 
-=== `run_adoc` (AsciiDoc Runner)
+=== `run_adoc` and `run_adoc_file` (AsciiDoc Runners)
 
-`run_adoc` is the primary entry point for programmatic AsciiDoc test execution. It accepts an `.adoc` file path, a directory of `.adoc` files, or a raw AsciiDoc content string, and returns a `TestSuiteResult` dataclass:
+`run_adoc` executes test blocks from a raw AsciiDoc `source: str` (accepting an optional `base_dir` for includes), while `run_adoc_file` executes test blocks from a `.adoc` file or directory of `.adoc` files (`str | os.PathLike[str]`). Both accept keyword-only `globs`, `mode` (`ExecutionMode | None = "explicit"`), `fail_fast`, `preprocess_directives`, `language_runners`, and `context_factory` options, and return a frozen `TestSuiteResult` dataclass:
 
 [source,python]
 ----
-from asciidoctest import run_adoc
+from asciidoctest import AsciiDocTestFailure, run_adoc, run_adoc_file
 
-# Run tests in an .adoc file
-result = run_adoc("docs/examples.adoc")
+# Run tests from a raw AsciiDoc string
+result = run_adoc("[source,python,test]\n----\nassert 1 + 1 == 2\n----\n")
+assert result.ok and result.passed == 1 and result.total == 1
+
+# Run tests in an .adoc file or directory of .adoc files
+result = run_adoc_file("docs/examples.adoc")
 print(result.ok, result.passed, result.total)
 
 # Pass setup globals into the execution namespace
-result = run_adoc("docs/guide.adoc", globs={"ENGINE": "dag"})
+result = run_adoc_file("docs/guide.adoc", globs={"ENGINE": "dag"})
 
 # Collect all failures without stopping at the first one (default fail_fast=False)
-result = run_adoc("docs/guide.adoc", fail_fast=False)
+result = run_adoc_file("docs/guide.adoc", fail_fast=False)
 for failure in result.failures:
-    print(failure.message)
+    print(failure.source, failure.lineno, failure.message)
+
+# Raise AsciiDocTestFailure (subclass of AsciiDocError and AssertionError) immediately
+try:
+    run_adoc("[source,python,test]\n----\nassert False\n----\n", fail_fast=True)
+except AsciiDocTestFailure as exc:
+    print(exc.detail)
 ----
 
-The returned `TestSuiteResult` dataclass contains:
+The returned `TestSuiteResult` (`@dataclass(frozen=True, slots=True)`) contains:
 
 [cols="1,1,3"]
 |===
@@ -153,7 +163,7 @@ The returned `TestSuiteResult` dataclass contains:
 | `ok` | `bool` | Convenience property (`failed == 0`)
 |===
 
-Each `TestFailureDetail` dataclass has: `lineno`, `got`, `want`, `name`, `message`.
+Each frozen `TestFailureDetail` dataclass has: `lineno`, `got`, `want`, `name`, `message`, `source` (`str | None`, populated with the file path during file and directory runs).
 
 === `run_docstrings` (Docstring Runner)
 
@@ -174,20 +184,61 @@ stats = run_docstrings("src/mypackage/")
 import mypackage
 stats = run_docstrings(mypackage)
 
-# Raise immediately on the first failure
+# Raise AsciiDocTestFailure immediately on the first failure
 stats = run_docstrings("src/mypackage/", fail_fast=True)
 ----
 
 === `extract_blocks`, `extract_blocks_file`, and `run_blocks`
 
-For custom pipelines, extract `ExecutableBlock` records and execute them with `run_blocks`:
+For custom pipelines, extract frozen `ExecutableBlock` records (`code`, `line`, `markers`, `roles`, `attributes`, `section_title`, `section_id`, and `has_marker()`) and execute them with `run_blocks`:
 
 [source,python]
 ----
 from asciidoctest import extract_blocks, extract_blocks_file, run_blocks
 
 blocks = extract_blocks_file("docs/examples.adoc", mode="explicit")
+for block in blocks:
+    if block.has_marker("shared"):
+        print(block.section_title, block.section_id, block.line, block.roles)
+
 result = run_blocks(blocks, globs={"ENGINE": "dag"}, fail_fast=False)
+----
+
+=== Pluggable `LanguageRunner` and `context_factory`
+
+Register custom language backends globally with `register_language_runner()` or pass per-call `language_runners` overrides, and wrap each block's execution with a `context_factory` context manager:
+
+[source,python]
+----
+from contextlib import contextmanager
+from asciidoctest import (
+    ExecutableBlock,
+    ExecutionMode,
+    LanguageRunner,
+    TestSuiteResult,
+    register_language_runner,
+    run_adoc,
+)
+
+class ShellRunner:
+    def run(self, blocks, *, globs=None, fail_fast=False, context_factory=None):
+        return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
+
+assert isinstance(ShellRunner(), LanguageRunner)
+register_language_runner("bash", ShellRunner())
+
+@contextmanager
+def env_ctx(block: ExecutableBlock):
+    yield {"BLOCK_SECTION": block.section_title}
+
+mode: ExecutionMode = "explicit"
+result = run_adoc(
+    "[source,python,test]\n----\nassert BLOCK_SECTION == 'Document'\n----\n",
+    mode=mode,
+    context_factory=env_ctx,
+    language_runners={"bash": ShellRunner()},
+)
+assert result.ok
 ----
 
 == Testing in Pyodide & WebAssembly
@@ -324,7 +375,7 @@ Development guidelines:
 
 * Typed Python checked via link:https://mypy-lang.org/[mypy] in strict mode.
 * Code formatting and linting with link:https://github.com/astral-sh/ruff[Ruff].
-* Test coverage enforced at **97%** minimum.
+* Test coverage enforced at **95%** minimum.
 
 To get started on development locally:
 
@@ -344,7 +395,7 @@ $ pip install hatch uv
 $ hatch run test
 ----
 
-3. Check code coverage reports (enforced at ≥ 97%):
+3. Check code coverage reports (enforced at ≥ 95%):
 +
 [source,bash]
 ----

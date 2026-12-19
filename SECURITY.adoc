@@ -11,8 +11,8 @@ Security updates are actively provided for the following versions of `asciidocte
 [cols="1,2,1",options="header"]
 |===
 | Version | Supported | Notes
-| `0.2.x` | Yes | Active development branch
-| `< 0.2.0` | No | Please upgrade to the latest pre-release/release
+| `0.3.x` | Yes | Active development branch
+| `< 0.3.0` | No | Please upgrade to the latest pre-release/release
 |===
 
 == Executable Documentation Security Context

@@ -19,14 +19,15 @@ graph TD
     A[Source Files: .adoc, .py, Modules] --> B[pytest_plugin / unittest_integration / docstring_extractor]
     B --> C[parser.py]
     C --> D[asciidoctrine / asciidocstring]
-    D --> E[TestBlock List + Section IDs]
+    D --> E[ExecutableBlock List]
     E --> F[runner.py]
-    F --> G[CustomDocTestRunner / exec]
+    F --> G[PythonRunner / CustomDocTestRunner / exec]
 ----
 
-* **`parser.py`**: Extracts test blocks using link:https://github.com/webmaven/asciidoctrine[`asciidoctrine`] (with `preprocess_directives=False` by default to ignore illustrative includes) and link:https://github.com/webmaven/asciidocstring[`asciidocstring`] (for Python docstrings). Tracks section boundaries, parses marker attributes (`test`, `shared`, `reset`), and extracts named context scopes (`shared="<name>"`). Also statically discovers docstrings in Python source files via `find_docstrings_in_py_file`.
-* **`runner.py`**: Coordinates execution across interactive REPL blocks and script blocks. Enforces namespace scoping, section boundary resets, explicit `reset` directives, and named context state maps.
-* **`docstring_extractor.py`**: Implements the programmatic APIs `run_adoc_tests` and `extract_and_run_docstring_tests` to discover, extract, and execute doctests from `.adoc` files, `.py` files, directories, or loaded modules with per-symbol scope isolation.
+* **`core.py`**: Defines `ExecutableBlock` (frozen dataclass with `code`, `line`, `markers`, `roles`, `attributes`, `section_title`, `section_id`, and `has_marker()`), `TestSuiteResult`, `TestFailureDetail`, `ExecutionMode`, `LanguageRunner`, and `register_language_runner()`.
+* **`parser.py`**: Extracts `ExecutableBlock` items via `extract_blocks`, `extract_blocks_file`, and `extract_docstring_tests` using link:https://github.com/webmaven/asciidoctrine[`asciidoctrine`] (with `preprocess_directives=False` by default to ignore illustrative includes) and link:https://github.com/webmaven/asciidocstring[`asciidocstring`] (for Python docstrings). Tracks section boundaries, parses marker attributes (`test`, `shared`, `reset`), and extracts named context scopes (`shared="<name>"`). Also statically discovers docstrings in Python source files via `find_docstrings_in_py_file`.
+* **`runner.py`**: Coordinates execution via `run_blocks` and `PythonRunner` across interactive REPL blocks and script blocks. Enforces namespace scoping, section boundary resets, explicit `reset` directives, named context state maps, and `context_factory` / `language_runners` hooks, raising `AsciiDocTestFailure(AsciiDocError, AssertionError)` when `fail_fast=True`.
+* **`docstring_extractor.py`**: Implements the programmatic APIs `run_adoc`, `run_adoc_file`, and `run_docstrings` to discover, extract, and execute doctests from raw AsciiDoc strings, `.adoc` files, `.py` files, directories, or loaded modules with per-symbol scope isolation.
 * **`pytest_plugin.py`**: Discovers files statically, collects docstrings from Python modules without executing module code during discovery, and handles test execution and error formatting for link:https://docs.pytest.org/[pytest].
 * **`unittest_integration.py`**: Wraps test collection and execution in standard library link:https://docs.python.org/3/library/unittest.html[unittest] adapters (`DocFileSuite` and `DocTestSuite`).
 
@@ -37,7 +38,7 @@ graph TD
 * **`tests/test_section_scoping.py`**: Tests AST section boundary resets.
 * **`tests/test_parser_includes.py`**: Tests illustrative include directive handling (`preprocess_directives=False`).
 * **`tests/test_docstring_extraction.py`**: Tests Python docstring extraction across files, directories, and modules.
-* **`tests/test_api.py`**: Tests programmatic runner API (`run_adoc_tests`) and `fail_fast` behavior.
+* **`tests/test_api.py`**: Tests programmatic runner APIs (`run_adoc`, `run_adoc_file`, `run_docstrings`, `extract_blocks`, `extract_blocks_file`, `run_blocks`) and `fail_fast` behavior.
 * **`tests/integration/`**: Tests API consumer workflows and end-to-end execution patterns.
 * **`tests/test_plugin.py`**: Validates pytest collection.
 * **`tests/test_plugin_collision.py`**: Tests module name isolation for same-named files across directories.
@@ -57,7 +58,7 @@ hatch run lint          # Run ruff check
 hatch run format        # Check ruff formatting
 hatch run format-fix    # Apply ruff formatting
 hatch run typecheck     # Run mypy in strict mode
-hatch run docs-build    # Build Sphinx documentation
+hatch run docs-build    # Build Golem documentation
 hatch run docs-serve    # Serve built HTML documentation locally
 ----
 
@@ -69,7 +70,7 @@ hatch run docs-serve    # Serve built HTML documentation locally
 
 === 2. Code Quality and Style
 * [ ] Format code using link:https://github.com/astral-sh/ruff[Ruff] (`hatch run format` or `ruff check` / `ruff format`).
-* [ ] Run static type checking via link:https://mypy-lang.org/[mypy] in strict mode (`hatch run typecheck` or `mypy --strict asciidoctest`).
+* [ ] Run static type checking via link:https://mypy-lang.org/[mypy] in strict mode (`hatch run typecheck` or `mypy src/asciidoctest`).
 
 === 3. Verification Suite
 * [ ] Run the test suite:
@@ -78,7 +79,7 @@ hatch run docs-serve    # Serve built HTML documentation locally
 ----
 hatch run test
 ----
-* [ ] Verify code coverage meets the 97% requirement:
+* [ ] Verify code coverage meets the 95% requirement:
 +
 [source,bash]
 ----
