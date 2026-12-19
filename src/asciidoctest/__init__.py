@@ -14,15 +14,15 @@ from asciidoctest.docstring_extractor import (
 from asciidoctest.runner import AsciiDocTestFailure
 from asciidoctest.unittest_integration import DocFileSuite, DocTestSuite
 
-test_docstrings = extract_and_run_docstring_tests
+__version__ = "0.3.0a1"
 
 __all__ = [
+    "__version__",
     "AsciiDocTestFailure",
     "DocFileSuite",
     "DocTestSuite",
     "run_adoc_tests",
     "extract_and_run_docstring_tests",
-    "test_docstrings",
     "TestSuiteResult",
     "TestFailureDetail",
     "ExecutableBlock",

@@ -32,9 +32,9 @@ def test_extract_test_blocks_fast_check(
     import asciidoctest.core as core
 
     def boom(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("parse_to_ast should not be called when fast_check skips")
+        raise AssertionError("parse_ast should not be called when fast_check skips")
 
-    monkeypatch.setattr(core, "parse_to_ast", boom)
+    monkeypatch.setattr(core, "parse_ast", boom)
     doc_path = tmp_path / "doc.adoc"
     doc_path.write_text("= Title\n\nNo markers here.", encoding="utf-8")
     blocks = extract_test_blocks(doc_path)

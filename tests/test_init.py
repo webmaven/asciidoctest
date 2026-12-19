@@ -24,12 +24,12 @@ from asciidoctest.unittest_integration import (
 def test_all_attribute_contents() -> None:
     """Verify __all__ is defined and contains all expected public symbols."""
     expected_exports = [
+        "__version__",
         "AsciiDocTestFailure",
         "DocFileSuite",
         "DocTestSuite",
         "run_adoc_tests",
         "extract_and_run_docstring_tests",
-        "test_docstrings",
         "TestSuiteResult",
         "TestFailureDetail",
         "ExecutableBlock",

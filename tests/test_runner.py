@@ -193,9 +193,7 @@ def test_non_interactive_failure_reporting():
 def test_parse_invalid_asciidoc_error():
     from unittest.mock import patch
 
-    with patch(
-        "asciidoctest.core.parse_to_ast", side_effect=Exception("Lark Exception")
-    ):
+    with patch("asciidoctest.core.parse_ast", side_effect=Exception("Lark Exception")):
         with pytest.raises(Exception) as exc_info:
             parse_adoc_tests("some adoc content")
     assert "Lark Exception" in str(exc_info.value)
@@ -239,17 +237,19 @@ def test_extract_docstring_tests_unparseable_graceful():
 def test_package_exports():
     import asciidoctest
 
+    assert hasattr(asciidoctest, "__version__")
     assert hasattr(asciidoctest, "AsciiDocTestFailure")
     assert hasattr(asciidoctest, "DocFileSuite")
     assert hasattr(asciidoctest, "DocTestSuite")
     assert hasattr(asciidoctest, "extract_and_run_docstring_tests")
+    assert not hasattr(asciidoctest, "test_docstrings")
     assert set(asciidoctest.__all__) == {
+        "__version__",
         "AsciiDocTestFailure",
         "DocFileSuite",
         "DocTestSuite",
         "run_adoc_tests",
         "extract_and_run_docstring_tests",
-        "test_docstrings",
         "TestSuiteResult",
         "TestFailureDetail",
         "ExecutableBlock",

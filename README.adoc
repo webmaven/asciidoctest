@@ -162,11 +162,11 @@ Each `TestFailureDetail` entry has: `name`, `message`, `lineno`, `got`, `want`.
 
 === `extract_and_run_docstring_tests` (Docstring Runner)
 
-`extract_and_run_docstring_tests` (also aliased as `test_docstrings`) discovers and runs AsciiDoc docstring tests directly from Python source files, directories, or imported module objects:
+`extract_and_run_docstring_tests` discovers and runs AsciiDoc docstring tests directly from Python source files, directories, or imported module objects:
 
 [source,python]
 ----
-from asciidoctest import extract_and_run_docstring_tests, test_docstrings
+from asciidoctest import extract_and_run_docstring_tests
 
 # Run doctests on a single Python source file
 stats = extract_and_run_docstring_tests("src/mypackage/utils.py")
@@ -177,7 +177,7 @@ stats = extract_and_run_docstring_tests("src/mypackage/")
 
 # Run doctests directly on an imported module
 import mypackage
-stats = test_docstrings(mypackage)
+stats = extract_and_run_docstring_tests(mypackage)
 
 # Collect all failures (default fail_fast=True raises on first failure)
 stats = extract_and_run_docstring_tests("src/mypackage/", fail_fast=False)

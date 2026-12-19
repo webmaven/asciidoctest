@@ -199,15 +199,17 @@ def test_extract_fail_fast_default_is_true(tmp_path: pathlib.Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# test_docstrings alias
+# __version__ export
 # ---------------------------------------------------------------------------
 
 
-def test_docstrings_alias_is_same_function() -> None:
-    """test_docstrings must be the exact same object as extract_and_run_docstring_tests."""
-    from asciidoctest import test_docstrings  # noqa: PLC0415
+def test_version_exported() -> None:
+    """__version__ must match the package metadata version."""
+    import importlib.metadata
 
-    assert test_docstrings is extract_and_run_docstring_tests
+    import asciidoctest
+
+    assert asciidoctest.__version__ == importlib.metadata.version("asciidoctest")
 
 
 # ---------------------------------------------------------------------------
@@ -321,17 +323,18 @@ def test_run_adoc_tests_from_adoc_string_content(tmp_path: pathlib.Path) -> None
 def test_init_exports_run_adoc_tests() -> None:
     import asciidoctest
 
+    assert hasattr(asciidoctest, "__version__")
     assert hasattr(asciidoctest, "run_adoc_tests")
-    assert hasattr(asciidoctest, "test_docstrings")
+    assert not hasattr(asciidoctest, "test_docstrings")
     assert hasattr(asciidoctest, "TestSuiteResult")
     assert hasattr(asciidoctest, "TestFailureDetail")
     for name in [
+        "__version__",
         "AsciiDocTestFailure",
         "DocFileSuite",
         "DocTestSuite",
         "run_adoc_tests",
         "extract_and_run_docstring_tests",
-        "test_docstrings",
         "TestSuiteResult",
         "TestFailureDetail",
     ]:

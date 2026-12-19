@@ -5,9 +5,18 @@ This document lists notable changes and releases for `asciidoctest`.
 
 == Unreleased
 
+=== Added
+
+* Exported `__version__` (`"0.3.0a1"`) from `asciidoctest.__init__` and included it in `__all__`.
+
 === Changed
 
+* Migrated `asciidoctrine.parse_to_ast` to `asciidoctrine.parse_ast` in `asciidoctest.core`.
 * **Documentation Portal (Golem Migration):** Migrated documentation build from Sphinx to Golem (`[tool.golem]` in `pyproject.toml`), added GitHub Pages deployment workflow (`.github/workflows/deploy-docs.yml`), and adopted the shared **Malachite** green/gold theme (`themes/malachite/`).
+
+=== Removed
+
+* Removed the duplicate pre-1.0 alias `test_docstrings`; use `extract_and_run_docstring_tests` instead.
 
 == link:https://pypi.org/project/asciidoctest/0.3.0a1/[0.3.0a1] - 2026-12-17
 

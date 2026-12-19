@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, TypedDict
 
-from asciidoctrine import parse_to_ast
+from asciidoctrine import parse_ast
 from asciidoctrine.nodes import Listing, Section
 
 
@@ -188,7 +188,7 @@ def extract_test_blocks_from_text(
     ):
         return []
 
-    ast = parse_to_ast(
+    ast = parse_ast(
         content, preprocess_directives=preprocess_directives, base_dir=base_dir
     )
     return _extract_blocks_from_ast(ast)
