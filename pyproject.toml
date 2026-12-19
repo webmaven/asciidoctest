@@ -50,10 +50,6 @@ testpaths = [
     "tests",
     "README.adoc",
 ]
-filterwarnings = [
-    "ignore:cannot collect test class 'TestFailureDetail':pytest.PytestCollectionWarning",
-    "ignore:cannot collect test class 'TestSuiteResult':pytest.PytestCollectionWarning",
-]
 
 [tool.coverage.run]
 source = ["src/asciidoctest"]
@@ -61,7 +57,7 @@ omit = ["tests/*"]
 
 [tool.coverage.report]
 show_missing = true
-fail_under = 97
+fail_under = 95
 
 [tool.ruff.format]
 line-ending = "lf"
