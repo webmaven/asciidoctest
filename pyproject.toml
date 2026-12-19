@@ -118,4 +118,10 @@ packages = ["asciidoctest"]
 output_dir = "api"
 max_resolve_depth = 0
 
+[tool.golem.api.intersphinx]
+python = ["https://docs.python.org/3/objects.inv", ""]
+pytest = ["https://docs.pytest.org/en/stable/objects.inv", ""]
+asciidoctrine = ["https://webmaven.github.io/asciidoctrine/", "../asciidoctrine/dist/objects.inv"]
+asciidocstring = ["https://webmaven.github.io/asciidocstring/", "../asciidocstring/dist/objects.inv"]
+
 
