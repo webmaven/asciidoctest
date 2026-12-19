@@ -1,90 +1,104 @@
 import os
 import pathlib
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
-from typing import Any, TypedDict
+from dataclasses import dataclass, field
+from typing import Any
 
 from asciidoctest.core import (
     ExecutableBlock,
+    ExecutionMode,
     LanguageRunner,
     TestFailureDetail,
+    TestSuiteResult,
     iter_module_docstrings,
     load_module_from_path,
     resolve_module,
 )
-from asciidoctest.parser import extract_docstring_tests, find_docstrings_in_py_file
-from asciidoctest.runner import AsciiDocTestFailure, run_test_blocks
+from asciidoctest.parser import (
+    extract_blocks,
+    extract_blocks_file,
+    extract_docstring_tests,
+    find_docstrings_in_py_file,
+)
+from asciidoctest.runner import AsciiDocTestFailure, run_blocks
 
 
-class TestSuiteResult(TypedDict):
-    """Aggregate result returned by programmatic test runners."""
+@dataclass(slots=True)
+class _SuiteAccumulator:
+    total: int = 0
+    passed: int = 0
+    failed: int = 0
+    failures: list[TestFailureDetail] = field(default_factory=list)
 
-    total: int
-    passed: int
-    failed: int
-    failures: list[TestFailureDetail]
+    def add_result(self, result: TestSuiteResult) -> None:
+        self.total += result.total
+        self.passed += result.passed
+        self.failed += result.failed
+        self.failures.extend(result.failures)
+
+    def to_result(self) -> TestSuiteResult:
+        return TestSuiteResult(
+            total=self.total,
+            passed=self.passed,
+            failed=self.failed,
+            failures=tuple(self.failures),
+        )
 
 
-def extract_and_run_docstring_tests(
-    source_path_or_module: str | pathlib.Path | types.ModuleType,
-    mode: str = "explicit",
-    fail_fast: bool = True,
-    language_runners: dict[str, LanguageRunner] | None = None,
+def run_docstrings(
+    target: str | os.PathLike[str] | types.ModuleType,
+    *,
+    mode: ExecutionMode = "explicit",
+    fail_fast: bool = False,
+    language_runners: Mapping[str, LanguageRunner] | None = None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
 ) -> TestSuiteResult:
     """
-    Extracts and executes AsciiDoc doctests directly from Python source files,
-    directories, or loaded module objects with per-symbol scope isolation.
+    Extract and execute AsciiDoc doctests from Python source files,
+    directories, module names, or loaded module objects with per-symbol scope isolation.
 
-    Returns a :class:`TestSuiteResult` with keys: ``total``, ``passed``,
-    ``failed``, ``failures``.
-
-    When *fail_fast* is ``True`` (the default), raises
-    :exc:`AsciiDocTestFailure` upon the first test block failure.  When
-    ``False``, all blocks are run and every failure is collected into
-    ``result["failures"]`` without raising.
+    When *fail_fast* is ``True``, raises :exc:`AsciiDocTestFailure` upon the
+    first test block failure.  When ``False`` (the default), all blocks are run
+    and every failure is collected into ``result.failures``.
     """
-    stats: TestSuiteResult = {"total": 0, "passed": 0, "failed": 0, "failures": []}
+    acc = _SuiteAccumulator()
 
-    if isinstance(source_path_or_module, types.ModuleType):
+    if isinstance(target, types.ModuleType):
         _run_tests_on_module(
-            source_path_or_module,
+            target,
             mode=mode,
-            stats=stats,
+            acc=acc,
             fail_fast=fail_fast,
             language_runners=language_runners,
             context_factory=context_factory,
         )
-        return stats
+        return acc.to_result()
 
-    if isinstance(source_path_or_module, str) and not os.path.exists(
-        source_path_or_module
-    ):
+    if isinstance(target, str) and not os.path.exists(target):
         try:
-            mod = resolve_module(source_path_or_module)
-            _run_tests_on_module(
-                mod,
-                mode=mode,
-                stats=stats,
-                fail_fast=fail_fast,
-                language_runners=language_runners,
-                context_factory=context_factory,
-            )
-            return stats
+            mod = resolve_module(target)
         except (ImportError, ModuleNotFoundError, ValueError, AttributeError) as e:
-            raise ValueError(
-                f"Invalid source path or module: {source_path_or_module}"
-            ) from e
+            raise ValueError(f"Invalid source path or module: {target}") from e
+        _run_tests_on_module(
+            mod,
+            mode=mode,
+            acc=acc,
+            fail_fast=fail_fast,
+            language_runners=language_runners,
+            context_factory=context_factory,
+        )
+        return acc.to_result()
 
-    if isinstance(source_path_or_module, (str, pathlib.Path)):
-        path = pathlib.Path(source_path_or_module).resolve()
+    if isinstance(target, (str, os.PathLike)):
+        path = pathlib.Path(target).resolve()
         if path.is_file() and path.suffix == ".py":
             _run_tests_on_py_file(
                 path,
                 mode=mode,
-                stats=stats,
+                acc=acc,
                 fail_fast=fail_fast,
                 language_runners=language_runners,
                 context_factory=context_factory,
@@ -94,196 +108,157 @@ def extract_and_run_docstring_tests(
                 _run_tests_on_py_file(
                     py_file,
                     mode=mode,
-                    stats=stats,
+                    acc=acc,
                     fail_fast=fail_fast,
                     language_runners=language_runners,
                     context_factory=context_factory,
                 )
         else:
-            raise ValueError(f"Invalid source path or module: {source_path_or_module}")
+            raise ValueError(f"Invalid source path or module: {target}")
     else:
-        raise ValueError(f"Invalid source path or module: {source_path_or_module}")
+        raise ValueError(f"Invalid source path or module: {target}")
 
-    return stats
+    return acc.to_result()
 
 
-def run_adoc_tests(
-    source: str | pathlib.Path | types.ModuleType,
+def run_adoc(
+    source_or_path: str | os.PathLike[str],
     *,
-    setup_globs: dict[str, Any] | None = None,
-    mode: str = "explicit",
+    is_path: bool | None = None,
+    globs: dict[str, Any] | None = None,
+    mode: ExecutionMode = "explicit",
     fail_fast: bool = False,
-    language_runners: dict[str, LanguageRunner] | None = None,
+    preprocess_directives: bool = False,
+    language_runners: Mapping[str, LanguageRunner] | None = None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
 ) -> TestSuiteResult:
     """
-    Programmatic runner for AsciiDoc tests.  Accepts an ``.adoc`` file path,
-    a ``.py`` file path, a directory path, a loaded ``ModuleType``, or a raw
-    AsciiDoc content string (used when the value does not correspond to an
-    existing filesystem path).
+    Programmatic runner for AsciiDoc documents.
 
-    Returns a :class:`TestSuiteResult` without requiring pytest.  Unlike
-    :func:`extract_and_run_docstring_tests`, the default for *fail_fast* here
-    is ``False`` so that callers get a complete picture of all failures.
-
-    Parameters
-    ----------
-    source:
-        An ``.adoc`` path, ``.py`` path, directory, a loaded module, or a raw
-        AsciiDoc string.
-    setup_globs:
-        Optional mapping of names pre-injected into every test block's globals.
-    mode:
-        Passed through to the underlying parser (``"explicit"`` or ``"eager"``).
-    fail_fast:
-        When ``True``, re-raises :exc:`AsciiDocTestFailure` on the first block
-        failure.  When ``False`` (the default), all failures are collected.
+    Accepts an ``.adoc`` file path, a directory of ``.adoc`` files, or a raw
+    AsciiDoc content string.
     """
-    stats: TestSuiteResult = {"total": 0, "passed": 0, "failed": 0, "failures": []}
-    globs: dict[str, Any] = dict(setup_globs) if setup_globs else {}
-
-    if isinstance(source, types.ModuleType):
-        _run_tests_on_module(
-            source,
-            mode=mode,
-            stats=stats,
-            fail_fast=fail_fast,
-            language_runners=language_runners,
-            context_factory=context_factory,
-        )
-        return stats
-
-    # Guard: if source is a multi-line string it cannot be a filesystem path.
-    # Passing such a string to pathlib.Path().exists() raises OSError (ENAMETOOLONG)
-    # on Linux/Windows when the string is very long.
-    if isinstance(source, str) and "\n" in source:
-        _run_adoc_content(
-            source,
-            name="<string>",
-            globs=globs,
-            mode=mode,
-            fail_fast=fail_fast,
-            stats=stats,
-            language_runners=language_runners,
-            context_factory=context_factory,
-        )
-        return stats
-
-    path = pathlib.Path(source) if not isinstance(source, pathlib.Path) else source
-
-    if path.exists():
-        if path.suffix == ".adoc":
-            content = path.read_text("utf-8")
-            _run_adoc_content(
-                content,
-                name=str(path),
-                globs=globs,
-                mode=mode,
-                fail_fast=fail_fast,
-                stats=stats,
-                language_runners=language_runners,
-                context_factory=context_factory,
-            )
-        elif path.suffix == ".py":
-            _run_tests_on_py_file(
-                path,
-                mode=mode,
-                stats=stats,
-                fail_fast=fail_fast,
-                language_runners=language_runners,
-                context_factory=context_factory,
-            )
-        elif path.is_dir():
-            for adoc_file in sorted(path.rglob("*.adoc")):
-                content = adoc_file.read_text("utf-8")
-                _run_adoc_content(
-                    content,
-                    name=str(adoc_file),
-                    globs=globs,
-                    mode=mode,
-                    fail_fast=fail_fast,
-                    stats=stats,
-                    language_runners=language_runners,
-                    context_factory=context_factory,
-                )
-            for py_file in sorted(path.rglob("*.py")):
-                _run_tests_on_py_file(
-                    py_file,
-                    mode=mode,
-                    stats=stats,
-                    fail_fast=fail_fast,
-                    language_runners=language_runners,
-                    context_factory=context_factory,
-                )
+    if is_path is True:
+        treat_as_path = True
+    elif is_path is False:
+        treat_as_path = False
+    elif isinstance(source_or_path, os.PathLike):
+        treat_as_path = True
+    elif "\n" in source_or_path or "\r" in source_or_path:
+        treat_as_path = False
     else:
-        # Treat as raw AsciiDoc content string
-        _run_adoc_content(
-            str(source),
-            name="<string>",
-            globs=globs,
+        treat_as_path = pathlib.Path(source_or_path).exists()
+
+    seed_globs: dict[str, Any] = dict(globs) if globs else {}
+
+    if treat_as_path:
+        path = pathlib.Path(source_or_path)
+        if not path.exists():
+            raise FileNotFoundError(f"AsciiDoc path not found: {path}")
+        if path.is_dir():
+            acc = _SuiteAccumulator()
+            for adoc_file in sorted(path.rglob("*.adoc")):
+                blocks = extract_blocks_file(
+                    adoc_file,
+                    mode=mode,
+                    preprocess_directives=preprocess_directives,
+                )
+                acc.add_result(
+                    run_blocks(
+                        blocks,
+                        globs=dict(seed_globs),
+                        fail_fast=fail_fast,
+                        language_runners=language_runners,
+                        context_factory=context_factory,
+                    )
+                )
+            return acc.to_result()
+
+        blocks = extract_blocks_file(
+            path,
             mode=mode,
+            preprocess_directives=preprocess_directives,
+        )
+        return run_blocks(
+            blocks,
+            globs=seed_globs,
             fail_fast=fail_fast,
-            stats=stats,
             language_runners=language_runners,
             context_factory=context_factory,
         )
 
-    return stats
+    blocks = extract_blocks(
+        str(source_or_path),
+        mode=mode,
+        preprocess_directives=preprocess_directives,
+    )
+    return run_blocks(
+        blocks,
+        globs=seed_globs,
+        fail_fast=fail_fast,
+        language_runners=language_runners,
+        context_factory=context_factory,
+    )
 
 
-def _run_adoc_content(
-    content: str,
+def _execute_docstring_tests(
     *,
-    name: str,
-    globs: dict[str, Any],
-    mode: str,
+    label: str,
+    docstring: str,
+    module_dict: Mapping[str, Any],
+    mode: ExecutionMode,
+    acc: _SuiteAccumulator,
     fail_fast: bool,
-    stats: TestSuiteResult,
-    language_runners: dict[str, LanguageRunner] | None = None,
+    language_runners: Mapping[str, LanguageRunner] | None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
-    | None = None,
+    | None,
 ) -> None:
-    """Run all test blocks in a raw AsciiDoc string, updating *stats* in place."""
-    from asciidoctest.parser import parse_adoc_tests
+    tests = extract_docstring_tests(docstring, mode=mode)
+    if not tests:
+        return
 
-    blocks = parse_adoc_tests(content, mode=mode)
-    for block in blocks:
-        stats["total"] += 1
-        block_globs = dict(globs)
-        try:
-            run_test_blocks([block], block_globs, language_runners, context_factory)
-            stats["passed"] += 1
-        except AsciiDocTestFailure as e:
-            if fail_fast:
-                raise
-            stats["failed"] += 1
-            detail: TestFailureDetail = {
-                "lineno": e.detail["lineno"]
-                if e.detail is not None
-                else getattr(block, "line_number", 0),
-                "got": e.detail["got"] if e.detail is not None else "",
-                "want": e.detail["want"] if e.detail is not None else "",
-                "name": name,
-                "message": str(e),
-            }
-            stats["failures"].append(detail)
+    acc.total += 1
+    globals_copy = dict(module_dict)
+    try:
+        res = run_blocks(
+            tests,
+            globs=globals_copy,
+            fail_fast=fail_fast,
+            language_runners=language_runners,
+            context_factory=context_factory,
+        )
+    except AsciiDocTestFailure as e:
+        raise AsciiDocTestFailure(f"{label} {e}", detail=e.detail) from None
+
+    if res.failed == 0:
+        acc.passed += 1
+    else:
+        acc.failed += 1
+        for detail in res.failures:
+            acc.failures.append(
+                TestFailureDetail(
+                    lineno=detail.lineno,
+                    got=detail.got,
+                    want=detail.want,
+                    name=label,
+                    message=detail.message,
+                )
+            )
 
 
 def _run_tests_on_py_file(
     path: pathlib.Path,
-    mode: str,
-    stats: TestSuiteResult,
-    language_runners: dict[str, LanguageRunner] | None = None,
+    mode: ExecutionMode,
+    acc: _SuiteAccumulator,
+    language_runners: Mapping[str, LanguageRunner] | None = None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
-    fail_fast: bool = True,
+    fail_fast: bool = False,
 ) -> None:
     docstrings = find_docstrings_in_py_file(path)
     if not docstrings:
         return
-
-    from asciidoctest.core import TestFailureDetail
 
     try:
         module = load_module_from_path(path)
@@ -291,67 +266,35 @@ def _run_tests_on_py_file(
         raise RuntimeError(f"Error executing module {path}: {e}") from e
 
     for name, _lineno, docstring in docstrings:
-        tests = extract_docstring_tests(docstring, mode=mode)
-        if tests:
-            stats["total"] += 1
-            globals_copy = dict(module.__dict__)
-            try:
-                run_test_blocks(
-                    tests,
-                    globals_copy,
-                    language_runners=language_runners,
-                    context_factory=context_factory,
-                )
-                stats["passed"] += 1
-            except AsciiDocTestFailure as e:
-                full_name = f"[{path}:{name}]"
-                if fail_fast:
-                    raise AsciiDocTestFailure(
-                        f"{full_name} {e}", detail=e.detail
-                    ) from None
-                stats["failed"] += 1
-                detail: TestFailureDetail = {
-                    "lineno": e.detail["lineno"] if e.detail is not None else 0,
-                    "got": e.detail["got"] if e.detail is not None else "",
-                    "want": e.detail["want"] if e.detail is not None else "",
-                    "name": full_name,
-                    "message": str(e),
-                }
-                stats["failures"].append(detail)
+        _execute_docstring_tests(
+            label=f"[{path}:{name}]",
+            docstring=docstring,
+            module_dict=module.__dict__,
+            mode=mode,
+            acc=acc,
+            fail_fast=fail_fast,
+            language_runners=language_runners,
+            context_factory=context_factory,
+        )
 
 
 def _run_tests_on_module(
     mod: types.ModuleType,
-    mode: str,
-    stats: TestSuiteResult,
-    language_runners: dict[str, LanguageRunner] | None = None,
+    mode: ExecutionMode,
+    acc: _SuiteAccumulator,
+    language_runners: Mapping[str, LanguageRunner] | None = None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
-    fail_fast: bool = True,
+    fail_fast: bool = False,
 ) -> None:
     for name, docstring in iter_module_docstrings(mod):
-        tests = extract_docstring_tests(docstring, mode=mode)
-        if tests:
-            stats["total"] += 1
-            globals_copy = dict(mod.__dict__)
-            try:
-                run_test_blocks(
-                    tests,
-                    globals_copy,
-                    language_runners=language_runners,
-                    context_factory=context_factory,
-                )
-                stats["passed"] += 1
-            except AsciiDocTestFailure as e:
-                label = f"[{name}]"
-                if fail_fast:
-                    raise AsciiDocTestFailure(f"{label} {e}", detail=e.detail) from None
-                stats["failed"] += 1
-                detail: TestFailureDetail = {
-                    "lineno": e.detail["lineno"] if e.detail is not None else 0,
-                    "got": e.detail["got"] if e.detail is not None else "",
-                    "want": e.detail["want"] if e.detail is not None else "",
-                    "name": label,
-                    "message": str(e),
-                }
-                stats["failures"].append(detail)
+        _execute_docstring_tests(
+            label=f"[{name}]",
+            docstring=docstring,
+            module_dict=mod.__dict__,
+            mode=mode,
+            acc=acc,
+            fail_fast=fail_fast,
+            language_runners=language_runners,
+            context_factory=context_factory,
+        )

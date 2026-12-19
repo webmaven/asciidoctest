@@ -58,7 +58,7 @@ This model provides consistent execution across examples and tests documentation
   - Top-level section boundary resets (`==`) isolating document sections.
   - Named context scopes (`[source,python,shared="context_name"]`) for parallel shared state timelines.
   - Explicit reset markers (`[source,python,reset]`) for manual state resets.
-* **Direct Python & Docstring Extraction**: Programmatic API (`extract_and_run_docstring_tests`) to extract and run doctests from `.py` files, directories, or loaded modules with per-symbol scope isolation.
+* **Direct Python & Docstring Extraction**: Programmatic API (`run_docstrings`) to extract and run doctests from `.py` files, directories, or loaded modules with per-symbol scope isolation.
 * **Tolerant Include Handling**: Illustrative includes are safely skipped during AST extraction (`preprocess_directives=False`), preventing missing file errors for documentation-only references.
 * **Pytest Integration**: Automatic discovery and execution of `.adoc` files and Python docstrings via registered link:https://docs.pytest.org/[pytest] collectors.
 * **Unittest Compatibility**: Suite wrappers (`DocTestSuite` and `DocFileSuite`) designed to integrate with the standard library link:https://docs.python.org/3/library/unittest.html[unittest] runner.
@@ -119,68 +119,75 @@ if __name__ == "__main__":
 
 In addition to pytest and unittest runners, AsciiDoctest provides a programmatic API that runs tests without requiring pytest.
 
-=== `run_adoc_tests` (Unified Runner)
+=== `run_adoc` (AsciiDoc Runner)
 
-`run_adoc_tests` is the primary entry point for programmatic test execution. It accepts an `.adoc` file path, a `.py` file path, a directory, a loaded `types.ModuleType`, or a raw AsciiDoc content string, and returns a `TestSuiteResult` TypedDict:
+`run_adoc` is the primary entry point for programmatic AsciiDoc test execution. It accepts an `.adoc` file path, a directory of `.adoc` files, or a raw AsciiDoc content string, and returns a `TestSuiteResult` dataclass:
 
 [source,python]
 ----
-from asciidoctest import run_adoc_tests
+from asciidoctest import run_adoc
 
 # Run tests in an .adoc file
-result = run_adoc_tests("docs/examples.adoc")
-print(result)  # => {'total': 4, 'passed': 4, 'failed': 0, 'failures': []}
+result = run_adoc("docs/examples.adoc")
+print(result.ok, result.passed, result.total)
 
 # Pass setup globals into the execution namespace
-result = run_adoc_tests("docs/guide.adoc", setup_globs={"ENGINE": "dag"})
+result = run_adoc("docs/guide.adoc", globs={"ENGINE": "dag"})
 
-# Collect all failures without stopping at the first one
-result = run_adoc_tests("docs/guide.adoc", fail_fast=False)
-for failure in result["failures"]:
-    print(failure["message"])
-
-# Run against a .py file (routes to docstring extraction)
-result = run_adoc_tests("src/mypackage/utils.py")
-
-# Run against a directory
-result = run_adoc_tests("src/mypackage/")
+# Collect all failures without stopping at the first one (default fail_fast=False)
+result = run_adoc("docs/guide.adoc", fail_fast=False)
+for failure in result.failures:
+    print(failure.message)
 ----
 
-The returned `TestSuiteResult` contains:
+The returned `TestSuiteResult` dataclass contains:
 
 [cols="1,1,3"]
 |===
-| Key | Type | Description
+| Field / Property | Type | Description
 
 | `total` | `int` | Total number of test blocks found
 | `passed` | `int` | Number of blocks that executed without failure
 | `failed` | `int` | Number of blocks that failed
-| `failures` | `list[TestFailureDetail]` | Structured failure records (populated when `fail_fast=False`)
+| `failures` | `tuple[TestFailureDetail, ...]` | Structured failure records (populated when `fail_fast=False`)
+| `ok` | `bool` | Convenience property (`failed == 0`)
 |===
 
-Each `TestFailureDetail` entry has: `name`, `message`, `lineno`, `got`, `want`.
+Each `TestFailureDetail` dataclass has: `lineno`, `got`, `want`, `name`, `message`.
 
-=== `extract_and_run_docstring_tests` (Docstring Runner)
+=== `run_docstrings` (Docstring Runner)
 
-`extract_and_run_docstring_tests` discovers and runs AsciiDoc docstring tests directly from Python source files, directories, or imported module objects:
+`run_docstrings` discovers and runs AsciiDoc docstring tests directly from Python source files, directories, module names, or imported module objects:
 
 [source,python]
 ----
-from asciidoctest import extract_and_run_docstring_tests
+from asciidoctest import run_docstrings
 
 # Run doctests on a single Python source file
-stats = extract_and_run_docstring_tests("src/mypackage/utils.py")
-print(stats)  # => {'total': 3, 'passed': 3, 'failed': 0, 'failures': []}
+stats = run_docstrings("src/mypackage/utils.py")
+print(stats.ok, stats.passed, stats.total)
 
 # Run doctests across a directory tree
-stats = extract_and_run_docstring_tests("src/mypackage/")
+stats = run_docstrings("src/mypackage/")
 
 # Run doctests directly on an imported module
 import mypackage
-stats = extract_and_run_docstring_tests(mypackage)
+stats = run_docstrings(mypackage)
 
-# Collect all failures (default fail_fast=True raises on first failure)
-stats = extract_and_run_docstring_tests("src/mypackage/", fail_fast=False)
+# Raise immediately on the first failure
+stats = run_docstrings("src/mypackage/", fail_fast=True)
+----
+
+=== `extract_blocks`, `extract_blocks_file`, and `run_blocks`
+
+For custom pipelines, extract `ExecutableBlock` records and execute them with `run_blocks`:
+
+[source,python]
+----
+from asciidoctest import extract_blocks, extract_blocks_file, run_blocks
+
+blocks = extract_blocks_file("docs/examples.adoc", mode="explicit")
+result = run_blocks(blocks, globs={"ENGINE": "dag"}, fail_fast=False)
 ----
 
 == Testing in Pyodide & WebAssembly
@@ -195,8 +202,8 @@ AsciiDoctest test items (`AsciiDocItem` and `DocstringTestItem`) initialize `_fi
 
 When documenting and testing frontend or browser-focused Python packages intended for Pyodide:
 
-1. **Pure Pyodide / In-Wasm Execution**: Install `asciidoctest` into the Pyodide runtime (via `micropip.install("asciidoctest")`) and execute tests directly inside Node.js or browser Pyodide using `DocFileSuite`, `DocTestSuite`, or `extract_and_run_docstring_tests`.
-2. **Host Pytest Wrapper Bridge**: When orchestrating browser tests from host pytest using `pytest-pyodide` (`@pytest.mark.driver`), parse document blocks on the host using `asciidoctest.parser.parse_adoc_tests(content)` and dispatch block contents into the browser VM using driver helpers such as `selenium.run_python(block.content)`.
+1. **Pure Pyodide / In-Wasm Execution**: Install `asciidoctest` into the Pyodide runtime (via `micropip.install("asciidoctest")`) and execute tests directly inside Node.js or browser Pyodide using `DocFileSuite`, `DocTestSuite`, or `run_docstrings`.
+2. **Host Pytest Wrapper Bridge**: When orchestrating browser tests from host pytest using `pytest-pyodide` (`@pytest.mark.driver`), parse document blocks on the host using `asciidoctest.extract_blocks(content, mode="explicit")` and dispatch block contents into the browser VM using driver helpers such as `selenium.run_python(block.code)`.
 3. **Dual-Target Fast Feedback**: Use lightweight mocks for browser globals (`js`, `pyodide.ffi`) during host `pytest` runs for fast local validation, paired with browser integration runs in CI.
 
 === State Management (`shared` & `reset`) in Pyodide

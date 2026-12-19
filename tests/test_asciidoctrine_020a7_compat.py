@@ -1,7 +1,7 @@
 import textwrap
 
-from asciidoctest.parser import parse_adoc_tests
-from asciidoctest.runner import run_test_blocks
+from asciidoctest.parser import extract_blocks
+from asciidoctest.runner import run_blocks
 
 
 def test_list_item_with_hanging_continuation_and_doctest():
@@ -18,10 +18,10 @@ def test_list_item_with_hanging_continuation_and_doctest():
         assert val == 42
         ----
         """)
-    blocks = parse_adoc_tests(content, mode="explicit")
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 1
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_code_block_with_escaped_delimiters_and_macros():
@@ -37,10 +37,10 @@ def test_code_block_with_escaped_delimiters_and_macros():
         assert "safe" in message
         ----
         """)
-    blocks = parse_adoc_tests(content, mode="explicit")
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 1
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_dot_ordered_list_before_doctest_block():
@@ -57,7 +57,7 @@ def test_dot_ordered_list_before_doctest_block():
         assert step_count == 2
         ----
         """)
-    blocks = parse_adoc_tests(content, mode="explicit")
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 1
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)

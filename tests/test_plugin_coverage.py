@@ -26,7 +26,7 @@ def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
         code=content,
         line=line_number,
         is_interactive=is_interactive,
-        _attributes=attrs,
+        attributes=attrs,
     )
 
 
@@ -273,7 +273,7 @@ def test_asciidoc_file_collect_explicit_mode(
     assert isinstance(items[0], AsciiDocItem)
     assert items[0].name == "asciidoctest"
     assert len(items[0].blocks) == 1
-    assert "y = 200" in items[0].blocks[0].content
+    assert "y = 200" in items[0].blocks[0].code
 
 
 def test_asciidoc_file_collect_eager_mode(
@@ -357,7 +357,7 @@ def test_asciidoc_file_collect_parse_failure(
     collector.config = _create_mock_config()
 
     with patch(
-        "asciidoctest.pytest_plugin.parse_adoc_tests",
+        "asciidoctest.pytest_plugin.extract_blocks",
         side_effect=RuntimeError("Corrupt structure"),
     ):
         with pytest.raises(

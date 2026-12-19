@@ -1,8 +1,8 @@
 import textwrap
 
 from asciidoctest.core import ExecutableBlock
-from asciidoctest.parser import block_get_shared_context, parse_adoc_tests
-from asciidoctest.runner import run_test_blocks
+from asciidoctest.parser import block_get_shared_context, extract_blocks
+from asciidoctest.runner import run_blocks
 
 
 def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
@@ -12,7 +12,7 @@ def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
         code=content,
         line=line_number,
         is_interactive=is_interactive,
-        _attributes=attrs,
+        attributes=attrs,
     )
 
 
@@ -46,10 +46,10 @@ def test_section_boundary_resets_shared_state():
         assert client == "Client B Instance"
         ----
         """)
-    blocks = parse_adoc_tests(content)
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 4
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_nested_sections_retain_shared_state():
@@ -85,10 +85,10 @@ def test_nested_sections_retain_shared_state():
         assert 'client' not in globals()
         ----
         """)
-    blocks = parse_adoc_tests(content)
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 4
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_section_scoping_with_named_contexts():
@@ -109,10 +109,10 @@ def test_section_scoping_with_named_contexts():
         assert 'data' not in globals()
         ----
         """)
-    blocks = parse_adoc_tests(content)
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 2
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_section_id_annotation():
@@ -145,16 +145,23 @@ def test_section_id_annotation():
         w = 4
         ----
         """)
-    blocks = parse_adoc_tests(content)
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 4
+    for block in blocks:
+        assert "__section_id__" not in block.attributes
+        assert "__section_title__" not in block.attributes
     # Block before any section has section_id 0
-    assert blocks[0].attributes.get("__section_id__") == 0
+    assert blocks[0].section_id == 0
+    assert blocks[0].section_title == "Document"
     # Block in Section A has section_id 1
-    assert blocks[1].attributes.get("__section_id__") == 1
+    assert blocks[1].section_id == 1
+    assert blocks[1].section_title == "Section A"
     # Block in Sub-section A1 is inside Section A (level 2 <= 1 is False) -> section_id 1
-    assert blocks[2].attributes.get("__section_id__") == 1
+    assert blocks[2].section_id == 1
+    assert blocks[2].section_title == "Section A"
     # Block in Section B has section_id 2
-    assert blocks[3].attributes.get("__section_id__") == 2
+    assert blocks[3].section_id == 2
+    assert blocks[3].section_title == "Section B"
 
 
 def test_falsy_shared_context_values():

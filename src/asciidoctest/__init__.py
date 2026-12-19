@@ -1,17 +1,20 @@
 from asciidoctest.core import (
     ExecutableBlock,
+    ExecutionMode,
     LanguageRunner,
     TestFailureDetail,
-    extract_test_blocks,
-    load_module_from_path,
+    TestSuiteResult,
     register_language_runner,
 )
 from asciidoctest.docstring_extractor import (
-    TestSuiteResult,
-    extract_and_run_docstring_tests,
-    run_adoc_tests,
+    run_adoc,
+    run_docstrings,
 )
-from asciidoctest.runner import AsciiDocTestFailure
+from asciidoctest.parser import (
+    extract_blocks,
+    extract_blocks_file,
+)
+from asciidoctest.runner import AsciiDocTestFailure, run_blocks
 from asciidoctest.unittest_integration import DocFileSuite, DocTestSuite
 
 __version__ = "0.3.0a1"
@@ -21,13 +24,15 @@ __all__ = [
     "AsciiDocTestFailure",
     "DocFileSuite",
     "DocTestSuite",
-    "run_adoc_tests",
-    "extract_and_run_docstring_tests",
-    "TestSuiteResult",
-    "TestFailureDetail",
     "ExecutableBlock",
+    "ExecutionMode",
     "LanguageRunner",
+    "TestFailureDetail",
+    "TestSuiteResult",
+    "extract_blocks",
+    "extract_blocks_file",
     "register_language_runner",
-    "extract_test_blocks",
-    "load_module_from_path",
+    "run_adoc",
+    "run_blocks",
+    "run_docstrings",
 ]

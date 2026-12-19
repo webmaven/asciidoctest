@@ -2,8 +2,8 @@ import textwrap
 
 import pytest
 
-from asciidoctest.parser import parse_adoc_tests
-from asciidoctest.runner import run_test_blocks
+from asciidoctest.parser import extract_blocks
+from asciidoctest.runner import run_blocks
 
 
 def test_parse_adoc_with_missing_illustrative_include():
@@ -19,13 +19,13 @@ def test_parse_adoc_with_missing_illustrative_include():
         ----
         """)
     # Should not raise PreprocessorError
-    blocks = parse_adoc_tests(content, mode="explicit")
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 1
-    assert "assert x == 10" in blocks[0].content
+    assert "assert x == 10" in blocks[0].code
 
     # Execute blocks
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_parse_adoc_with_custom_preprocess_directives_flag():
@@ -38,7 +38,7 @@ def test_parse_adoc_with_custom_preprocess_directives_flag():
         assert y == 20
         ----
         """)
-    blocks = parse_adoc_tests(content, mode="explicit", preprocess_directives=False)
+    blocks = extract_blocks(content, mode="explicit", preprocess_directives=False)
     assert len(blocks) == 1
 
 
@@ -55,4 +55,4 @@ def test_parse_adoc_with_preprocess_directives_raises_on_missing_include():
         ----
         """)
     with pytest.raises(Exception, match="Include file not found"):
-        parse_adoc_tests(content, mode="explicit", preprocess_directives=True)
+        extract_blocks(content, mode="explicit", preprocess_directives=True)

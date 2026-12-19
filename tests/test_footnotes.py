@@ -1,7 +1,7 @@
 import textwrap
 
-from asciidoctest.parser import parse_adoc_tests
-from asciidoctest.runner import run_test_blocks
+from asciidoctest.parser import extract_blocks
+from asciidoctest.runner import run_blocks
 
 
 def test_footnotes_parsing_and_execution():
@@ -30,10 +30,10 @@ def test_footnotes_parsing_and_execution():
         """)
 
     # Verify that the parser extracts both blocks perfectly under the upgraded asciidoctrine
-    blocks = parse_adoc_tests(content, mode="explicit")
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 2
 
     # Run the test blocks to confirm seamless sequential execution
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
     assert shared_globals.get("x") == "footnote tested"

@@ -6,12 +6,13 @@ from typing import Any
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr
 
+from asciidoctest.core import ExecutableBlock, ExecutionMode
 from asciidoctest.parser import (
+    extract_blocks,
     extract_docstring_tests,
     find_docstrings_in_py_file,
-    parse_adoc_tests,
 )
-from asciidoctest.runner import AsciiDocTestFailure, run_test_blocks
+from asciidoctest.runner import AsciiDocTestFailure, run_blocks
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -65,24 +66,23 @@ class AsciiDocFile(pytest.File):
 
     def collect(self) -> Iterable[pytest.Item | pytest.Collector]:
         # Retrieve the mode option, default to 'explicit'
-        mode = (
+        mode_raw = (
             self.config.getoption("--asciidoctest-mode")
             or self.config.getini("asciidoctest_mode")
             or "explicit"
         )
+        mode: ExecutionMode = "eager" if mode_raw == "eager" else "explicit"
         content = self.path.read_text("utf-8")
 
         try:
-            blocks = parse_adoc_tests(content, mode=mode)
+            blocks = extract_blocks(content, mode=mode, base_dir=self.path.parent)
             if blocks:
                 split_sections = self.config.getoption(
                     "--asciidoctest-split-sections"
                 ) or self.config.getini("asciidoctest_split_sections")
                 if split_sections:
                     for idx, block in enumerate(blocks, start=1):
-                        sec_title = block.attributes.get(
-                            "__section_title__", "Document"
-                        )
+                        sec_title = block.section_title
                         safe_title = (
                             re.sub(r"[^\w\-]+", "_", sec_title).strip("_") or "Section"
                         )
@@ -103,7 +103,9 @@ class AsciiDocFile(pytest.File):
 class AsciiDocItem(pytest.Item):
     """Test execution item for standalone AsciiDoc files."""
 
-    def __init__(self, name: str, parent: pytest.Collector, blocks: list[Any]) -> None:
+    def __init__(
+        self, name: str, parent: pytest.Collector, blocks: list[ExecutableBlock]
+    ) -> None:
         super().__init__(name, parent)
         self.blocks = blocks
         self._fixtureinfo = getattr(self.session, "_fixturemanager", None)
@@ -114,7 +116,7 @@ class AsciiDocItem(pytest.Item):
 
     def runtest(self) -> None:
         shared_globals: dict[str, Any] = {}
-        run_test_blocks(self.blocks, shared_globals)
+        run_blocks(self.blocks, globs=shared_globals, fail_fast=True)
 
     def repr_failure(
         self,
@@ -126,9 +128,7 @@ class AsciiDocItem(pytest.Item):
         return super().repr_failure(excinfo, style=style)
 
     def reportinfo(self) -> tuple[pathlib.Path | str, int | None, str]:
-        lineno = (
-            getattr(self.blocks[0], "line_number", 0) if len(self.blocks) == 1 else 0
-        )
+        lineno = self.blocks[0].line if len(self.blocks) == 1 else 0
         return self.path, lineno, f"AsciiDoc Document: {self.name}"
 
 
@@ -141,11 +141,12 @@ class PythonDocstringFile(pytest.File):
         except Exception:
             return
 
-        mode = (
+        mode_raw = (
             self.config.getoption("--asciidoctest-mode")
             or self.config.getini("asciidoctest_mode")
             or "explicit"
         )
+        mode: ExecutionMode = "eager" if mode_raw == "eager" else "explicit"
 
         for name, lineno, docstring in docstrings:
             try:
@@ -162,7 +163,11 @@ class DocstringTestItem(pytest.Item):
     """Test execution item for Python docstring test blocks."""
 
     def __init__(
-        self, name: str, parent: pytest.Collector, lineno: int, blocks: list[Any]
+        self,
+        name: str,
+        parent: pytest.Collector,
+        lineno: int,
+        blocks: list[ExecutableBlock],
     ) -> None:
         super().__init__(name, parent)
         self.lineno = lineno
@@ -185,7 +190,7 @@ class DocstringTestItem(pytest.Item):
 
         # Run docstring tests in a copy of the module's globals dictionary
         globals_copy = dict(module.__dict__)
-        run_test_blocks(self.blocks, globals_copy)
+        run_blocks(self.blocks, globs=globals_copy, fail_fast=True)
 
     def repr_failure(
         self,

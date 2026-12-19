@@ -2,17 +2,34 @@
 
 import inspect
 
+from asciidoctrine import AsciiDocError
+
 import asciidoctest
 from asciidoctest import (
     AsciiDocTestFailure,
     DocFileSuite,
     DocTestSuite,
-    extract_and_run_docstring_tests,
+    ExecutionMode,
+    extract_blocks,
+    extract_blocks_file,
+    run_adoc,
+    run_blocks,
+    run_docstrings,
 )
 from asciidoctest.docstring_extractor import (
-    extract_and_run_docstring_tests as _orig_extract_and_run,
+    run_adoc as _orig_run_adoc,
+)
+from asciidoctest.docstring_extractor import (
+    run_docstrings as _orig_run_docstrings,
+)
+from asciidoctest.parser import (
+    extract_blocks as _orig_extract_blocks,
+)
+from asciidoctest.parser import (
+    extract_blocks_file as _orig_extract_blocks_file,
 )
 from asciidoctest.runner import AsciiDocTestFailure as _orig_AsciiDocTestFailure
+from asciidoctest.runner import run_blocks as _orig_run_blocks
 from asciidoctest.unittest_integration import (
     DocFileSuite as _orig_DocFileSuite,
 )
@@ -28,19 +45,31 @@ def test_all_attribute_contents() -> None:
         "AsciiDocTestFailure",
         "DocFileSuite",
         "DocTestSuite",
-        "run_adoc_tests",
-        "extract_and_run_docstring_tests",
-        "TestSuiteResult",
-        "TestFailureDetail",
         "ExecutableBlock",
+        "ExecutionMode",
         "LanguageRunner",
+        "TestFailureDetail",
+        "TestSuiteResult",
+        "extract_blocks",
+        "extract_blocks_file",
         "register_language_runner",
-        "extract_test_blocks",
-        "load_module_from_path",
+        "run_adoc",
+        "run_blocks",
+        "run_docstrings",
     ]
     assert hasattr(asciidoctest, "__all__")
     assert isinstance(asciidoctest.__all__, list)
     assert asciidoctest.__all__ == expected_exports
+
+    # Demoted / retired symbols must not be in top-level namespace or __all__
+    for retired in (
+        "load_module_from_path",
+        "extract_test_blocks",
+        "run_adoc_tests",
+        "extract_and_run_docstring_tests",
+    ):
+        assert retired not in asciidoctest.__all__
+        assert not hasattr(asciidoctest, retired)
 
 
 def test_import_identity() -> None:
@@ -48,7 +77,12 @@ def test_import_identity() -> None:
     assert AsciiDocTestFailure is _orig_AsciiDocTestFailure
     assert DocFileSuite is _orig_DocFileSuite
     assert DocTestSuite is _orig_DocTestSuite
-    assert extract_and_run_docstring_tests is _orig_extract_and_run
+    assert extract_blocks is _orig_extract_blocks
+    assert extract_blocks_file is _orig_extract_blocks_file
+    assert run_adoc is _orig_run_adoc
+    assert run_blocks is _orig_run_blocks
+    assert run_docstrings is _orig_run_docstrings
+    assert ExecutionMode is not None
 
 
 def test_module_attributes_accessible() -> None:
@@ -62,9 +96,21 @@ def test_module_attributes_accessible() -> None:
 def test_exported_callables_and_types() -> None:
     """Verify types and callable signatures of exported symbols."""
     assert inspect.isclass(asciidoctest.AsciiDocTestFailure)
-    assert issubclass(asciidoctest.AsciiDocTestFailure, Exception)
+    assert issubclass(asciidoctest.AsciiDocTestFailure, AsciiDocError)
+    assert issubclass(asciidoctest.AsciiDocTestFailure, AssertionError)
 
     assert callable(asciidoctest.DocFileSuite)
     assert callable(asciidoctest.DocTestSuite)
-    assert callable(asciidoctest.extract_and_run_docstring_tests)
-    assert inspect.isfunction(asciidoctest.extract_and_run_docstring_tests)
+    assert inspect.isfunction(asciidoctest.extract_blocks)
+    assert inspect.isfunction(asciidoctest.extract_blocks_file)
+    assert inspect.isfunction(asciidoctest.run_blocks)
+    assert inspect.isfunction(asciidoctest.run_adoc)
+    assert inspect.isfunction(asciidoctest.run_docstrings)
+
+    sig_file = inspect.signature(asciidoctest.DocFileSuite)
+    assert sig_file.parameters["mode"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert sig_file.parameters["mode"].default == "explicit"
+
+    sig_test = inspect.signature(asciidoctest.DocTestSuite)
+    assert sig_test.parameters["mode"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert sig_test.parameters["mode"].default == "explicit"

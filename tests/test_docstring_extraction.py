@@ -5,7 +5,7 @@ import types
 
 import pytest
 
-from asciidoctest import extract_and_run_docstring_tests
+from asciidoctest import TestSuiteResult, run_docstrings
 from asciidoctest.runner import AsciiDocTestFailure
 
 
@@ -86,10 +86,10 @@ def test_extract_and_run_docstring_tests_from_module_object():
     ''')
     exec(mod_code, mod.__dict__)
 
-    results = extract_and_run_docstring_tests(mod, mode="explicit")
-    assert results["total"] == 7
-    assert results["passed"] == 7
-    assert results["failed"] == 0
+    results = run_docstrings(mod, mode="explicit")
+    assert results.total == 7
+    assert results.passed == 7
+    assert results.failed == 0
 
 
 def test_extract_and_run_docstring_tests_per_symbol_isolation():
@@ -140,9 +140,9 @@ def test_extract_and_run_docstring_tests_per_symbol_isolation():
     ''')
     exec(mod_code, mod.__dict__)
 
-    results = extract_and_run_docstring_tests(mod, mode="explicit")
-    assert results["passed"] == 5
-    assert results["failed"] == 0
+    results = run_docstrings(mod, mode="explicit")
+    assert results.passed == 5
+    assert results.failed == 0
 
 
 def test_extract_and_run_docstring_tests_from_py_file(tmp_path: pathlib.Path):
@@ -199,10 +199,10 @@ def test_extract_and_run_docstring_tests_from_py_file(tmp_path: pathlib.Path):
         encoding="utf-8",
     )
 
-    results = extract_and_run_docstring_tests(py_file, mode="explicit")
-    assert results["total"] == 5
-    assert results["passed"] == 5
-    assert results["failed"] == 0
+    results = run_docstrings(py_file, mode="explicit")
+    assert results.total == 5
+    assert results.passed == 5
+    assert results.failed == 0
 
 
 def test_extract_and_run_docstring_tests_from_directory(tmp_path: pathlib.Path):
@@ -238,9 +238,9 @@ def test_extract_and_run_docstring_tests_from_directory(tmp_path: pathlib.Path):
         encoding="utf-8",
     )
 
-    results = extract_and_run_docstring_tests(pkg_dir, mode="explicit")
-    assert results["total"] == 2
-    assert results["passed"] == 2
+    results = run_docstrings(pkg_dir, mode="explicit")
+    assert results.total == 2
+    assert results.passed == 2
 
 
 def test_extract_and_run_docstring_tests_from_module_name_string():
@@ -259,9 +259,9 @@ def test_extract_and_run_docstring_tests_from_module_name_string():
     exec(mod_code, mod.__dict__)
     sys.modules[mod_name] = mod
     try:
-        results = extract_and_run_docstring_tests(mod_name, mode="explicit")
-        assert results["total"] == 1
-        assert results["passed"] == 1
+        results = run_docstrings(mod_name, mode="explicit")
+        assert results.total == 1
+        assert results.passed == 1
     finally:
         sys.modules.pop(mod_name, None)
 
@@ -283,7 +283,7 @@ def test_extract_and_run_docstring_tests_failure_raises(tmp_path: pathlib.Path):
     )
 
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(py_file, mode="explicit")
+        run_docstrings(py_file, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert str(py_file.resolve()) in msg or str(py_file) in msg
     assert "broken" in msg
@@ -305,7 +305,7 @@ def test_extract_and_run_docstring_tests_file_module_docstring_failure_context(
         encoding="utf-8",
     )
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(py_file, mode="explicit")
+        run_docstrings(py_file, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "<module>" in msg
 
@@ -330,7 +330,7 @@ def test_extract_and_run_docstring_tests_file_nested_method_failure_context(
         encoding="utf-8",
     )
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(py_file, mode="explicit")
+        run_docstrings(py_file, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "Outer.Inner.failing_method" in msg
 
@@ -350,7 +350,7 @@ def test_extract_and_run_docstring_tests_module_function_failure_context():
     exec(mod_code, mod.__dict__)
 
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(mod, mode="explicit")
+        run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_func_fail.failing_routine]" in msg
 
@@ -371,7 +371,7 @@ def test_extract_and_run_docstring_tests_module_class_method_failure_context():
     exec(mod_code, mod.__dict__)
 
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(mod, mode="explicit")
+        run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_method_fail.Calculator.bad_method]" in msg
 
@@ -393,7 +393,7 @@ def test_extract_and_run_docstring_tests_module_nested_class_method_failure_cont
     exec(mod_code, mod.__dict__)
 
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(mod, mode="explicit")
+        run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_nested_fail.Outer.Inner.bad_nested_method]" in msg
 
@@ -408,7 +408,7 @@ def test_extract_and_run_docstring_tests_module_docstring_failure_context():
     """)
 
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(mod, mode="explicit")
+        run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_module_fail]" in msg
 
@@ -428,27 +428,27 @@ def test_extract_and_run_docstring_tests_class_docstring_failure_context():
     exec(mod_code, mod.__dict__)
 
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        extract_and_run_docstring_tests(mod, mode="explicit")
+        run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_class_fail.BrokenService]" in msg
 
 
 def test_extract_and_run_docstring_tests_invalid_input():
     with pytest.raises(ValueError):
-        extract_and_run_docstring_tests(12345)  # type: ignore[arg-type]
+        run_docstrings(12345)  # type: ignore[arg-type]
 
     with pytest.raises(ValueError):
-        extract_and_run_docstring_tests(None)  # type: ignore[arg-type]
+        run_docstrings(None)  # type: ignore[arg-type]
 
     with pytest.raises(ValueError):
-        extract_and_run_docstring_tests("non_existent_module_xyz_123_456")
+        run_docstrings("non_existent_module_xyz_123_456")
 
 
 def test_extract_and_run_docstring_tests_non_python_file(tmp_path: pathlib.Path):
     txt_file = tmp_path / "notes.txt"
     txt_file.write_text("hello", encoding="utf-8")
     with pytest.raises(ValueError):
-        extract_and_run_docstring_tests(txt_file)
+        run_docstrings(txt_file)
 
 
 def test_extract_and_run_docstring_tests_empty_docstrings(tmp_path: pathlib.Path):
@@ -466,15 +466,15 @@ def test_extract_and_run_docstring_tests_empty_docstrings(tmp_path: pathlib.Path
     '''),
         encoding="utf-8",
     )
-    results = extract_and_run_docstring_tests(py_file, mode="explicit")
-    assert results == {"total": 0, "passed": 0, "failed": 0, "failures": []}
+    results = run_docstrings(py_file, mode="explicit")
+    assert results == TestSuiteResult(total=0, passed=0, failed=0, failures=())
 
 
 def test_extract_and_run_docstring_tests_syntax_error_file(tmp_path: pathlib.Path):
     py_file = tmp_path / "bad_syntax.py"
     py_file.write_text("def broken_syntax(:\n    pass\n", encoding="utf-8")
-    results = extract_and_run_docstring_tests(py_file, mode="explicit")
-    assert results == {"total": 0, "passed": 0, "failed": 0, "failures": []}
+    results = run_docstrings(py_file, mode="explicit")
+    assert results == TestSuiteResult(total=0, passed=0, failed=0, failures=())
 
 
 def test_extract_and_run_docstring_tests_eager_mode(tmp_path: pathlib.Path):
@@ -493,13 +493,13 @@ def test_extract_and_run_docstring_tests_eager_mode(tmp_path: pathlib.Path):
         encoding="utf-8",
     )
     # Default explicit mode ignores [source,python] without 'test'
-    res_explicit = extract_and_run_docstring_tests(py_file, mode="explicit")
-    assert res_explicit["total"] == 0
+    res_explicit = run_docstrings(py_file, mode="explicit")
+    assert res_explicit.total == 0
 
     # Eager mode extracts and runs it
-    res_eager = extract_and_run_docstring_tests(py_file, mode="eager")
-    assert res_eager["total"] == 1
-    assert res_eager["passed"] == 1
+    res_eager = run_docstrings(py_file, mode="eager")
+    assert res_eager.total == 1
+    assert res_eager.passed == 1
 
 
 def test_extract_and_run_docstring_tests_module_runtime_error(tmp_path: pathlib.Path):
@@ -520,7 +520,7 @@ def test_extract_and_run_docstring_tests_module_runtime_error(tmp_path: pathlib.
         encoding="utf-8",
     )
     with pytest.raises(RuntimeError) as exc_info:
-        extract_and_run_docstring_tests(py_file, mode="explicit")
+        run_docstrings(py_file, mode="explicit")
     assert "Crash on import" in str(exc_info.value)
 
 
@@ -552,10 +552,10 @@ def test_extract_and_run_docstring_tests_combined_style_role():
             pass
     ''')
     exec(mod_code, mod.__dict__)
-    results = extract_and_run_docstring_tests(mod, mode="explicit")
-    assert results["total"] == 2
-    assert results["passed"] == 2
-    assert results["failed"] == 0
+    results = run_docstrings(mod, mode="explicit")
+    assert results.total == 2
+    assert results.passed == 2
+    assert results.failed == 0
 
 
 def test_extract_and_run_docstring_tests_multiline_attribute_continuation():
@@ -577,7 +577,7 @@ def test_extract_and_run_docstring_tests_multiline_attribute_continuation():
             pass
     ''')
     exec(mod_code, mod.__dict__)
-    results = extract_and_run_docstring_tests(mod, mode="explicit")
-    assert results["total"] == 1
-    assert results["passed"] == 1
-    assert results["failed"] == 0
+    results = run_docstrings(mod, mode="explicit")
+    assert results.total == 1
+    assert results.passed == 1
+    assert results.failed == 0

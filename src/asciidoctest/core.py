@@ -2,85 +2,46 @@ import hashlib
 import importlib
 import importlib.util
 import inspect
+import os
 import re
 import sys
 import types
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol, TypedDict
+from typing import Any, Literal, Protocol
 
 from asciidoctrine import parse_ast
 from asciidoctrine.nodes import Listing, Section
 
+ExecutionMode = Literal["explicit", "eager"]
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, slots=True)
 class ExecutableBlock:
+    """A single code block extracted from AsciiDoc content or docstrings."""
+
     language: str
     code: str
     line: int
     is_interactive: bool = False
-    _markers: list[str] | None = None
-    _roles: list[str] | None = None
-    _attributes: dict[str, Any] | None = None
+    markers: tuple[str, ...] = ()
+    roles: tuple[str, ...] = ()
+    attributes: Mapping[str, Any] = field(default_factory=dict)
+    section_title: str = "Document"
+    section_id: int = 0
 
-    @property
-    def content(self) -> str:
-        return self.code
-
-    @property
-    def line_number(self) -> int:
-        return self.line
-
-    @property
-    def attributes(self) -> dict[str, Any]:
-        return self._attributes or {}
-
-    @property
-    def markers(self) -> list[str]:
-        return self._markers or []
-
-    @property
-    def roles(self) -> list[str]:
-        return self._roles or []
-
-    def has_marker(self, marker: str, case_sensitive: bool = False) -> bool:
-        search_target = marker if case_sensitive else marker.lower()
-
-        # Check markers
-        for x in self.markers:
-            if (x if case_sensitive else x.lower()) == search_target:
-                return True
-
-        # Check roles
-        for x in self.roles:
-            if (x if case_sensitive else x.lower()) == search_target:
-                return True
-
-        # Check attributes
-        for k, _ in self.attributes.items():
-            if (k if case_sensitive else k.lower()) == search_target:
-                return True
-
-        # Check positional
-        positional = self.attributes.get("positional", [])
-        if isinstance(positional, list):
-            for p in positional:
-                if (str(p) if case_sensitive else str(p).lower()) == search_target:
-                    return True
-
-        # Check role attribute string
-        role = self.attributes.get("role")
-        if isinstance(role, str):
-            for r in role.split():
-                if (r if case_sensitive else r.lower()) == search_target:
-                    return True
-
-        return False
+    def has_marker(self, marker: str, *, case_sensitive: bool = False) -> bool:
+        """Return ``True`` if *marker* is present in :attr:`markers`."""
+        if case_sensitive:
+            return marker in self.markers
+        target = marker.lower()
+        return any(m.lower() == target for m in self.markers)
 
 
-class TestFailureDetail(TypedDict):
+@dataclass(frozen=True, slots=True)
+class TestFailureDetail:
     """Structured information about a single test block failure."""
 
     lineno: int
@@ -88,6 +49,21 @@ class TestFailureDetail(TypedDict):
     want: str
     name: str
     message: str
+
+
+@dataclass(frozen=True, slots=True)
+class TestSuiteResult:
+    """Aggregate result returned by programmatic test runners."""
+
+    total: int
+    passed: int
+    failed: int
+    failures: tuple[TestFailureDetail, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        """Return ``True`` when no test blocks failed."""
+        return self.failed == 0
 
 
 class LanguageRunner(Protocol):
@@ -109,10 +85,13 @@ def register_language_runner(language: str, runner: LanguageRunner) -> None:
 
 
 def _listing_to_executable_block(
-    node: Listing, extra_attrs: dict[str, Any] | None = None
+    node: Listing,
+    *,
+    section_title: str = "Document",
+    section_id: int = 0,
 ) -> ExecutableBlock:
     """Convert an ``asciidoctrine.nodes.Listing`` AST node to an ``ExecutableBlock``."""
-    markers = node.markers
+    markers = tuple(node.markers)
     language = (node.language or "").strip().lower()
     if not language:
         language = "python"
@@ -125,18 +104,16 @@ def _listing_to_executable_block(
 
     is_interactive = ">>>" in code
 
-    attrs = dict(node.attributes)
-    if extra_attrs:
-        attrs.update(extra_attrs)
-
     return ExecutableBlock(
         language=language,
         code=code,
         line=node.code_line,
         is_interactive=is_interactive,
-        _markers=list(markers),
-        _roles=list(node.roles),
-        _attributes=attrs,
+        markers=markers,
+        roles=tuple(node.roles),
+        attributes=dict(node.attributes),
+        section_title=section_title,
+        section_id=section_id,
     )
 
 
@@ -163,24 +140,22 @@ def _extract_blocks_from_ast(ast: Any) -> list[ExecutableBlock]:
             blocks.append(
                 _listing_to_executable_block(
                     node,
-                    extra_attrs={
-                        "__section_title__": current_section_title,
-                        "__section_id__": current_section_id,
-                    },
+                    section_title=current_section_title,
+                    section_id=current_section_id,
                 )
             )
 
     return blocks
 
 
-def extract_test_blocks_from_text(
+def _extract_all_blocks(
     content: str,
     *,
     fast_check: bool = True,
     preprocess_directives: bool = False,
-    base_dir: str | None = None,
+    base_dir: str | os.PathLike[str] | None = None,
 ) -> list[ExecutableBlock]:
-    """Parse AsciiDoc text and extract ``ExecutableBlock`` items."""
+    """Parse AsciiDoc text and extract all ``ExecutableBlock`` items."""
     if (
         fast_check
         and not (preprocess_directives and "include::" in content)
@@ -188,28 +163,19 @@ def extract_test_blocks_from_text(
     ):
         return []
 
+    resolved_base_dir = os.fspath(base_dir) if base_dir is not None else None
     ast = parse_ast(
-        content, preprocess_directives=preprocess_directives, base_dir=base_dir
+        content,
+        preprocess_directives=preprocess_directives,
+        base_dir=resolved_base_dir,
     )
     return _extract_blocks_from_ast(ast)
-
-
-def extract_test_blocks(
-    path: Path, fast_check: bool = True, preprocess_directives: bool = False
-) -> list[ExecutableBlock]:
-    content = path.read_text(encoding="utf-8")
-    return extract_test_blocks_from_text(
-        content,
-        fast_check=fast_check,
-        preprocess_directives=preprocess_directives,
-        base_dir=str(path.parent),
-    )
 
 
 _MISSING = object()
 
 
-def load_module_from_path(path: Path) -> Any:
+def load_module_from_path(path: str | os.PathLike[str]) -> types.ModuleType:
     """Load a Python module from *path*, supporting nested packages and relative imports."""
     resolved_path = Path(path).resolve()
 

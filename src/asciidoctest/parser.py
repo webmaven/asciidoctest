@@ -1,83 +1,119 @@
 import ast
+import os
 import pathlib
-from typing import Any
 
 from asciidoctest.core import (
     MARKER_REGEX,
+    ExecutableBlock,
+    ExecutionMode,
+    _extract_all_blocks,
     _extract_blocks_from_ast,
-    extract_test_blocks_from_text,
 )
 
 
-def block_has_test_marker(block: Any) -> bool:
-    """
-    Inspects a block's attributes, roles, and positional parameters
-    to determine if it carries the given marker, case-insensitively.
-    """
-    return bool(block.has_marker("test", case_sensitive=False))
+def _has_marker_or_attr(block: ExecutableBlock, marker: str) -> bool:
+    if block.has_marker(marker):
+        return True
+    target = marker.lower()
+    if any(r.lower() == target for r in block.roles):
+        return True
+    return any(k.lower() == target for k in block.attributes)
 
 
-def block_has_shared_marker(block: Any) -> bool:
-    """
-    Inspects a block's attributes, roles, and positional parameters
-    to determine if it has been explicitly marked as a 'shared' block.
-    Matching is case-insensitive, so ``[source,python,Shared]`` counts too.
-    """
-    return bool(block.has_marker("shared", case_sensitive=False))
+def block_has_test_marker(block: ExecutableBlock) -> bool:
+    """Return ``True`` if *block* carries a ``test`` marker or attribute."""
+    return _has_marker_or_attr(block, "test")
 
 
-def block_has_reset_marker(block: Any) -> bool:
-    """
-    Inspects a block's attributes, roles, and positional parameters
-    to determine if it has been marked with a 'reset' directive.
-    Matching is case-insensitive, so ``[source,python,Reset]`` counts too.
-    """
-    return bool(block.has_marker("reset", case_sensitive=False))
+def block_has_shared_marker(block: ExecutableBlock) -> bool:
+    """Return ``True`` if *block* carries a ``shared`` marker or attribute."""
+    return _has_marker_or_attr(block, "shared")
 
 
-def block_get_shared_context(block: Any) -> str | None:
-    """
-    Returns the named shared context identifier if specified (e.g. shared="context_name"),
-    or None if it uses default shared context or is not shared.
+def block_has_reset_marker(block: ExecutableBlock) -> bool:
+    """Return ``True`` if *block* carries a ``reset`` marker or attribute."""
+    return _has_marker_or_attr(block, "reset")
 
-    The values "none" and "reset" are treated as falsy and do not create named contexts,
-    consistent with the CHANGELOG documentation.
+
+def block_get_shared_context(block: ExecutableBlock) -> str | None:
+    """
+    Return the named shared context identifier if specified (e.g. ``shared="context_name"``),
+    or ``None`` if it uses default shared context or is not shared.
+
+    The values ``"none"`` and ``"reset"`` are treated as falsy and do not create named contexts.
     """
     _FALSY_SHARED = {"true", "1", "yes", "false", "0", "no", "none", "reset"}
-    attrs = getattr(block, "attributes", {}) or {}
-    shared_val = attrs.get("shared")
+    shared_val = block.attributes.get("shared")
     if shared_val and str(shared_val).lower() not in _FALSY_SHARED:
         return str(shared_val)
     return None
 
 
-def parse_adoc_tests(
-    content: str, mode: str = "explicit", preprocess_directives: bool = False
-) -> list[Any]:
-    all_blocks = extract_test_blocks_from_text(
-        content, fast_check=False, preprocess_directives=preprocess_directives
+def _has_explicit_markers(block: ExecutableBlock) -> bool:
+    return (
+        block_has_test_marker(block)
+        or block_has_shared_marker(block)
+        or block_has_reset_marker(block)
     )
 
-    def has_explicit_markers(block: Any) -> bool:
-        return (
-            block_has_test_marker(block)
-            or block_has_shared_marker(block)
-            or block_has_reset_marker(block)
-        )
 
-    any_explicit = any(has_explicit_markers(b) for b in all_blocks)
+def _select_blocks_by_mode(
+    all_blocks: list[ExecutableBlock], mode: ExecutionMode | None
+) -> list[ExecutableBlock]:
+    if mode is None:
+        return all_blocks
+    if mode not in ("explicit", "eager"):
+        raise ValueError(f"Invalid execution mode: {mode!r}")
 
-    result = (
-        [b for b in all_blocks if has_explicit_markers(b)]
-        if any_explicit
-        else (all_blocks if mode == "eager" else [])
+    any_explicit = any(_has_explicit_markers(b) for b in all_blocks)
+    if any_explicit:
+        return [b for b in all_blocks if _has_explicit_markers(b)]
+    return all_blocks if mode == "eager" else []
+
+
+def extract_blocks(
+    source: str,
+    *,
+    mode: ExecutionMode | None = None,
+    preprocess_directives: bool = False,
+    base_dir: str | os.PathLike[str] | None = None,
+) -> list[ExecutableBlock]:
+    """Parse AsciiDoc *source* and extract :class:`ExecutableBlock` items.
+
+    When *mode* is ``None``, all listing blocks are returned unfiltered.
+    When *mode* is ``"explicit"`` or ``"eager"``, blocks are filtered
+    according to that execution mode.
+    """
+    all_blocks = _extract_all_blocks(
+        source,
+        fast_check=True,
+        preprocess_directives=preprocess_directives,
+        base_dir=base_dir,
     )
-    return result
+    return _select_blocks_by_mode(all_blocks, mode)
+
+
+def extract_blocks_file(
+    path: str | os.PathLike[str],
+    *,
+    mode: ExecutionMode | None = None,
+    preprocess_directives: bool = False,
+) -> list[ExecutableBlock]:
+    """Read an AsciiDoc file at *path* and extract :class:`ExecutableBlock` items."""
+    resolved = pathlib.Path(path)
+    content = resolved.read_text(encoding="utf-8")
+    return extract_blocks(
+        content,
+        mode=mode,
+        preprocess_directives=preprocess_directives,
+        base_dir=resolved.parent,
+    )
 
 
 def extract_docstring_tests(
-    docstring: str, mode: str = "explicit", fast_check: bool = True
-) -> list[Any]:
+    docstring: str, *, mode: ExecutionMode = "explicit", fast_check: bool = True
+) -> list[ExecutableBlock]:
+    """Extract :class:`ExecutableBlock` items from a Python docstring."""
     if fast_check and not MARKER_REGEX.search(docstring):
         return []
 
@@ -89,22 +125,7 @@ def extract_docstring_tests(
         return []
 
     all_blocks = _extract_blocks_from_ast(doc_doc.ast)
-
-    def has_explicit_markers(block: Any) -> bool:
-        return (
-            block_has_test_marker(block)
-            or block_has_shared_marker(block)
-            or block_has_reset_marker(block)
-        )
-
-    any_explicit = any(has_explicit_markers(b) for b in all_blocks)
-
-    result = (
-        [b for b in all_blocks if has_explicit_markers(b)]
-        if any_explicit
-        else (all_blocks if mode == "eager" else [])
-    )
-    return result
+    return _select_blocks_by_mode(all_blocks, mode)
 
 
 class _DocstringVisitor(ast.NodeVisitor):
@@ -152,7 +173,7 @@ class _DocstringVisitor(ast.NodeVisitor):
 
 
 def find_docstrings_in_py_file(
-    path: str | pathlib.Path,
+    path: str | os.PathLike[str],
 ) -> list[tuple[str, int, str]]:
     """Statically parse a Python file and return all docstrings with metadata."""
     p = pathlib.Path(path)

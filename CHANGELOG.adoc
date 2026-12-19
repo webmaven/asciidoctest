@@ -7,16 +7,22 @@ This document lists notable changes and releases for `asciidoctest`.
 
 === Added
 
-* Exported `__version__` (`"0.3.0a1"`) from `asciidoctest.__init__` and included it in `__all__`.
+* Exported `__version__` (`"0.3.0a1"`) and `ExecutionMode` (`Literal["explicit", "eager"]`) from `asciidoctest.__init__` and included them in `__all__`.
+* Added orthogonal keyword-only top-level API: `extract_blocks`, `extract_blocks_file`, `run_blocks`, `run_adoc`, and `run_docstrings`, with consistent `fail_fast: bool = False` defaults and `str | os.PathLike[str]` path support.
+* Added `TestSuiteResult.ok` property and explicit `section_title` / `section_id` public fields on `ExecutableBlock`.
 
 === Changed
 
+* `AsciiDocTestFailure` now inherits from both `asciidoctrine.AsciiDocError` and `AssertionError`.
+* Converted `TestFailureDetail` and `TestSuiteResult` from `TypedDict` to `@dataclass(frozen=True, slots=True)`.
+* Cleaned up `ExecutableBlock` as `@dataclass(frozen=True, slots=True)` with public `markers`, `roles`, `attributes`, `section_title`, and `section_id` fields, removing private `_markers`/`_roles`/`_attributes`, `.content`/`.line_number` aliases, manual `has_marker()` re-parsing, and `"__section_title__"`/`"__section_id__"` dict smuggling.
+* Added explicit typed signatures (`mode: ExecutionMode = "explicit"`) to `DocFileSuite` and `DocTestSuite`.
 * Migrated `asciidoctrine.parse_to_ast` to `asciidoctrine.parse_ast` in `asciidoctest.core`.
 * **Documentation Portal (Golem Migration):** Migrated documentation build from Sphinx to Golem (`[tool.golem]` in `pyproject.toml`), added GitHub Pages deployment workflow (`.github/workflows/deploy-docs.yml`), and adopted the shared **Malachite** green/gold theme (`themes/malachite/`).
 
 === Removed
 
-* Removed the duplicate pre-1.0 alias `test_docstrings`; use `extract_and_run_docstring_tests` instead.
+* Demoted internal `load_module_from_path` from top-level `asciidoctest.__all__` and retired legacy entry points (`extract_test_blocks`, `extract_test_blocks_from_text`, `parse_adoc_tests`, `run_test_blocks`, `run_adoc_tests`, `extract_and_run_docstring_tests`, `test_docstrings`) per the Zero-Shim Policy.
 
 == link:https://pypi.org/project/asciidoctest/0.3.0a1/[0.3.0a1] - 2026-12-17
 

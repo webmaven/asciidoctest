@@ -4,8 +4,8 @@ import pytest
 
 import asciidoctest
 from asciidoctest.core import ExecutableBlock
-from asciidoctest.parser import parse_adoc_tests
-from asciidoctest.runner import AsciiDocTestFailure, run_test_blocks
+from asciidoctest.parser import extract_blocks
+from asciidoctest.runner import AsciiDocTestFailure, run_blocks
 
 
 def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
@@ -15,7 +15,7 @@ def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
         code=content,
         line=line_number,
         is_interactive=is_interactive,
-        _attributes=attrs,
+        attributes=attrs,
     )
 
 
@@ -42,10 +42,10 @@ def test_parse_explicit_mode():
         z = 3
         ----
         """)
-    blocks = parse_adoc_tests(content, mode="explicit")
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 2
-    assert "y = 2" in blocks[0].content
-    assert "z = 3" in blocks[1].content
+    assert "y = 2" in blocks[0].code
+    assert "z = 3" in blocks[1].code
 
 
 def test_parse_explicit_mode_no_markers_returns_empty():
@@ -55,7 +55,7 @@ def test_parse_explicit_mode_no_markers_returns_empty():
         x = 1
         ----
         """)
-    blocks = parse_adoc_tests(content, mode="explicit")
+    blocks = extract_blocks(content, mode="explicit")
     assert blocks == []
 
 
@@ -76,10 +76,10 @@ def test_parse_eager_mode_active():
         ----
         """)
     # Since there are NO explicit markers anywhere, eager mode extracts all blocks
-    blocks = parse_adoc_tests(content, mode="eager")
+    blocks = extract_blocks(content, mode="eager")
     assert len(blocks) == 2
-    assert "x = 1" in blocks[0].content
-    assert "y = 2" in blocks[1].content
+    assert "x = 1" in blocks[0].code
+    assert "y = 2" in blocks[1].code
 
 
 def test_parse_eager_mode_disabled_by_explicit_markers():
@@ -99,9 +99,9 @@ def test_parse_eager_mode_disabled_by_explicit_markers():
         ----
         """)
     # Since there is an explicit marker ("test"), eager mode falls back to explicit and skips the first block
-    blocks = parse_adoc_tests(content, mode="eager")
+    blocks = extract_blocks(content, mode="eager")
     assert len(blocks) == 1
-    assert "y = 2" in blocks[0].content
+    assert "y = 2" in blocks[0].code
 
 
 # 2. Test execution of the four semantic cases: Case A, B, C/D
@@ -117,7 +117,7 @@ def test_case_c_test_only_is_isolated_and_ephemeral():
         ),
     ]
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
     assert shared_globals == {}
 
 
@@ -129,7 +129,7 @@ def test_case_b_shared_only_is_read_write_and_persistent():
         MockBlock(">>> b\n250\n", is_interactive=True, attributes={"shared": "true"}),
     ]
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
     assert shared_globals.get("a") == 200
     assert shared_globals.get("b") == 250
 
@@ -153,7 +153,7 @@ def test_case_a_shared_and_test_is_ephemeral_copy():
         ),
     ]
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
     assert shared_globals.get("a") == 500
     assert "b" not in shared_globals
 
@@ -168,7 +168,7 @@ def test_interactive_failure_reporting():
         )
     ]
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        run_test_blocks(blocks, {})
+        run_blocks(blocks, globs={}, fail_fast=True)
     assert "Expected: 5" in str(exc_info.value) or "Expected:\n    5" in str(
         exc_info.value
     )
@@ -185,7 +185,7 @@ def test_non_interactive_failure_reporting():
         )
     ]
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        run_test_blocks(blocks, {})
+        run_blocks(blocks, globs={}, fail_fast=True)
     assert "AssertionError" in str(exc_info.value)
     assert "line 5" in str(exc_info.value)
 
@@ -195,7 +195,7 @@ def test_parse_invalid_asciidoc_error():
 
     with patch("asciidoctest.core.parse_ast", side_effect=Exception("Lark Exception")):
         with pytest.raises(Exception) as exc_info:
-            parse_adoc_tests("some adoc content")
+            extract_blocks("[source,python,test]\n----\nx = 1\n----\n", mode="explicit")
     assert "Lark Exception" in str(exc_info.value)
 
 
@@ -204,7 +204,7 @@ def test_interactive_unexpected_exception():
         MockBlock(">>> 1 / 0\n", is_interactive=True, attributes={"test": "true"})
     ]
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        run_test_blocks(blocks, {})
+        run_blocks(blocks, globs={}, fail_fast=True)
     assert "Unexpected Exception" in str(exc_info.value)
     assert "ZeroDivisionError" in str(exc_info.value)
 
@@ -219,7 +219,7 @@ def test_non_interactive_generic_exception():
         )
     ]
     with pytest.raises(AsciiDocTestFailure) as exc_info:
-        run_test_blocks(blocks, {})
+        run_blocks(blocks, globs={}, fail_fast=True)
     assert "Exception raised in non-interactive block:" in str(exc_info.value)
     assert "TypeError: custom error" in str(exc_info.value)
 
@@ -241,22 +241,24 @@ def test_package_exports():
     assert hasattr(asciidoctest, "AsciiDocTestFailure")
     assert hasattr(asciidoctest, "DocFileSuite")
     assert hasattr(asciidoctest, "DocTestSuite")
-    assert hasattr(asciidoctest, "extract_and_run_docstring_tests")
+    assert hasattr(asciidoctest, "run_docstrings")
     assert not hasattr(asciidoctest, "test_docstrings")
     assert set(asciidoctest.__all__) == {
         "__version__",
         "AsciiDocTestFailure",
         "DocFileSuite",
         "DocTestSuite",
-        "run_adoc_tests",
-        "extract_and_run_docstring_tests",
-        "TestSuiteResult",
-        "TestFailureDetail",
         "ExecutableBlock",
+        "ExecutionMode",
         "LanguageRunner",
+        "TestFailureDetail",
+        "TestSuiteResult",
+        "extract_blocks",
+        "extract_blocks_file",
         "register_language_runner",
-        "extract_test_blocks",
-        "load_module_from_path",
+        "run_adoc",
+        "run_blocks",
+        "run_docstrings",
     }
 
 
@@ -273,9 +275,9 @@ def test_traceback_line_numbers_are_absolute_doc_lines() -> None:
         "assert x == 2\n"
         "----\n"
     )
-    stats = asciidoctest.run_adoc_tests(doc)
-    assert stats["failed"] == 1
-    message = stats["failures"][0]["message"]
+    stats = asciidoctest.run_adoc(doc)
+    assert stats.failed == 1
+    message = stats.failures[0].message
     # The assert lives on document line 8; the traceback must say so.
     assert "<block_at_line_7>" in message
     assert "line 8, in <module>" in message
@@ -284,8 +286,8 @@ def test_traceback_line_numbers_are_absolute_doc_lines() -> None:
 def test_traceback_line_numbers_absolute_plain_block() -> None:
     """Same alignment for a plain delimiter block (no attribute line)."""
     doc = "= t\n\n----\nx = 1\nassert x == 2\n----\n"
-    stats = asciidoctest.run_adoc_tests(doc, mode="eager")
-    assert stats["failed"] == 1
-    message = stats["failures"][0]["message"]
+    stats = asciidoctest.run_adoc(doc, mode="eager")
+    assert stats.failed == 1
+    message = stats.failures[0].message
     assert "<block_at_line_4>" in message
     assert "line 5, in <module>" in message

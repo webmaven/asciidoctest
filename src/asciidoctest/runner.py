@@ -2,15 +2,19 @@ import contextlib
 import doctest
 import traceback
 import typing
-from collections.abc import Callable
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from typing import Any
+
+from asciidoctrine import AsciiDocError
 
 from asciidoctest.core import (
     LANGUAGE_RUNNERS,
     ExecutableBlock,
     LanguageRunner,
     TestFailureDetail,
+    TestSuiteResult,
     register_language_runner,
 )
 from asciidoctest.parser import (
@@ -21,7 +25,7 @@ from asciidoctest.parser import (
 )
 
 
-class AsciiDocTestFailure(AssertionError):
+class AsciiDocTestFailure(AsciiDocError, AssertionError):
     """Exception raised when an asciidoc test block execution fails."""
 
     def __init__(self, message: str, detail: TestFailureDetail | None = None) -> None:
@@ -87,17 +91,20 @@ class CustomDocTestRunner(doctest.DocTestRunner):
 
 
 class PythonRunner:
-    def run(
+    def _run_blocks_with_counts(
         self,
-        blocks: list[ExecutableBlock],
+        blocks: Sequence[ExecutableBlock],
         context_factory: Callable[
             [ExecutableBlock], AbstractContextManager[dict[str, Any]]
         ]
         | None = None,
         *,
         _shared_globals: dict[str, Any] | None = None,
-    ) -> list[TestFailureDetail]:
+        fail_fast: bool = False,
+    ) -> tuple[int, int, list[TestFailureDetail]]:
         failures: list[TestFailureDetail] = []
+        passed_count = 0
+        failed_count = 0
         optionflags = doctest.ELLIPSIS | doctest.IGNORE_EXCEPTION_DETAIL
 
         @contextlib.contextmanager
@@ -107,7 +114,7 @@ class PythonRunner:
         ctx_factory = context_factory or null_context
 
         named_contexts: dict[str, dict[str, Any]] = {}
-        current_section_id = None
+        current_section_id: int | None = None
         initial_globals: dict[str, Any] = (
             _shared_globals.copy() if _shared_globals is not None else {}
         )
@@ -116,18 +123,17 @@ class PythonRunner:
         )
 
         for block in blocks:
+            block_failures: list[TestFailureDetail] = []
             with ctx_factory(block) as test_env:
-                block_section_id = block.attributes.get("__section_id__")
+                block_section_id = block.section_id
                 if (
-                    block_section_id is not None
-                    and current_section_id is not None
+                    current_section_id is not None
                     and block_section_id != current_section_id
                 ):
                     default_shared.clear()
                     default_shared.update(initial_globals)
                     named_contexts.clear()
-                if block_section_id is not None:
-                    current_section_id = block_section_id
+                current_section_id = block_section_id
 
                 has_reset = block_has_reset_marker(block)
                 if has_reset:
@@ -176,14 +182,14 @@ class PythonRunner:
 
                     if runner.test_failures:
                         for failure in runner.test_failures:
-                            failures.append(
-                                {
-                                    "lineno": failure["lineno"],
-                                    "got": failure["got"],
-                                    "want": failure["want"],
-                                    "name": f"block_at_line_{block.line}",
-                                    "message": f"Test block failure at line {block.line}:\n{failure['msg']}",
-                                }
+                            block_failures.append(
+                                TestFailureDetail(
+                                    lineno=failure["lineno"],
+                                    got=failure["got"],
+                                    want=failure["want"],
+                                    name=f"block_at_line_{block.line}",
+                                    message=f"Test block failure at line {block.line}:\n{failure['msg']}",
+                                )
                             )
                 else:
                     try:
@@ -199,43 +205,71 @@ class PythonRunner:
                             target_shared.update(test_globals)
                     except AssertionError:
                         tb = traceback.format_exc()
-                        failures.append(
-                            {
-                                "lineno": block.line,
-                                "got": "",
-                                "want": "",
-                                "name": f"block_at_line_{block.line}",
-                                "message": f"Test block failure at line {block.line}:\nAssertion failed in non-interactive block:\n{tb}",
-                            }
+                        block_failures.append(
+                            TestFailureDetail(
+                                lineno=block.line,
+                                got="",
+                                want="",
+                                name=f"block_at_line_{block.line}",
+                                message=f"Test block failure at line {block.line}:\nAssertion failed in non-interactive block:\n{tb}",
+                            )
                         )
                     except Exception as exc:
                         tb = traceback.format_exc()
-                        failures.append(
-                            {
-                                "lineno": block.line,
-                                "got": str(exc),
-                                "want": "",
-                                "name": f"block_at_line_{block.line}",
-                                "message": f"Test block failure at line {block.line}:\nException raised in non-interactive block:\n{tb}",
-                            }
+                        block_failures.append(
+                            TestFailureDetail(
+                                lineno=block.line,
+                                got=str(exc),
+                                want="",
+                                name=f"block_at_line_{block.line}",
+                                message=f"Test block failure at line {block.line}:\nException raised in non-interactive block:\n{tb}",
+                            )
                         )
 
+            if block_failures:
+                if fail_fast:
+                    first = block_failures[0]
+                    raise AsciiDocTestFailure(first.message, detail=first)
+                failed_count += 1
+                failures.extend(block_failures)
+            else:
+                passed_count += 1
+
+        return passed_count, failed_count, failures
+
+    def run(
+        self,
+        blocks: list[ExecutableBlock],
+        context_factory: Callable[
+            [ExecutableBlock], AbstractContextManager[dict[str, Any]]
+        ]
+        | None = None,
+        *,
+        _shared_globals: dict[str, Any] | None = None,
+    ) -> list[TestFailureDetail]:
+        _, _, failures = self._run_blocks_with_counts(
+            blocks,
+            context_factory=context_factory,
+            _shared_globals=_shared_globals,
+            fail_fast=False,
+        )
         return failures
 
 
 register_language_runner("python", PythonRunner())
 
 
-def run_test_blocks(
-    blocks: list[Any],
-    shared_globals: dict[str, Any] | None = None,
-    language_runners: dict[str, LanguageRunner] | None = None,
+def run_blocks(
+    blocks: Sequence[ExecutableBlock],
+    *,
+    globs: dict[str, Any] | None = None,
+    fail_fast: bool = False,
+    language_runners: Mapping[str, LanguageRunner] | None = None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
-) -> None:
-    if shared_globals is None:
-        shared_globals = {}
-
+) -> TestSuiteResult:
+    """Execute *blocks* using registered or custom language runners."""
+    shared_globals = globs if globs is not None else {}
     runners = language_runners if language_runners is not None else LANGUAGE_RUNNERS
 
     @contextlib.contextmanager
@@ -246,24 +280,44 @@ def run_test_blocks(
         else:
             yield dict(shared_globals)
 
-    from collections import defaultdict
-
-    by_lang = defaultdict(list)
+    by_lang: dict[str, list[ExecutableBlock]] = defaultdict(list)
     for b in blocks:
         by_lang[b.language].append(b)
 
+    total_passed = 0
+    total_failed = 0
+    all_failures: list[TestFailureDetail] = []
+
     for lang, lang_blocks in by_lang.items():
         runner = runners.get(lang)
-        if runner:
-            if isinstance(runner, PythonRunner):
-                failures = runner.run(
-                    lang_blocks,
-                    context_factory=context_factory,
-                    _shared_globals=shared_globals,
-                )
-            else:
-                failures = runner.run(lang_blocks, context_factory=wrapped_ctx)
+        if runner is None:
+            continue
+        if isinstance(runner, PythonRunner):
+            passed, failed, failures = runner._run_blocks_with_counts(
+                lang_blocks,
+                context_factory=context_factory,
+                _shared_globals=shared_globals,
+                fail_fast=fail_fast,
+            )
+            total_passed += passed
+            total_failed += failed
+            all_failures.extend(failures)
+        else:
+            failures = runner.run(lang_blocks, context_factory=wrapped_ctx)
             if failures:
-                # Raise on first failure just like before
-                first = failures[0]
-                raise AsciiDocTestFailure(first["message"], detail=first)
+                if fail_fast:
+                    first = failures[0]
+                    raise AsciiDocTestFailure(first.message, detail=first)
+                lang_failed = min(len(lang_blocks), len(failures))
+                total_failed += lang_failed
+                total_passed += len(lang_blocks) - lang_failed
+                all_failures.extend(failures)
+            else:
+                total_passed += len(lang_blocks)
+
+    return TestSuiteResult(
+        total=total_passed + total_failed,
+        passed=total_passed,
+        failed=total_failed,
+        failures=tuple(all_failures),
+    )

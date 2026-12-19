@@ -4,6 +4,7 @@ from asciidoctest.parser import (
     block_has_reset_marker,
     block_has_shared_marker,
     block_has_test_marker,
+    extract_blocks,
 )
 
 try:
@@ -13,27 +14,27 @@ except ImportError:
 
 
 def test_uppercase_positional_marker_detected():
-    b = MockBlock("pass", attributes={"positional": ["source", "python", "TEST"]})
+    b = MockBlock("pass", markers=("source", "python", "TEST"))
     assert block_has_test_marker(b) is True
 
 
 def test_mixedcase_role_detected():
-    b = MockBlock("pass", attributes={"role": "custom Reset other"})
+    b = MockBlock("pass", roles=("custom", "Reset", "other"))
     assert block_has_reset_marker(b) is True
 
 
 def test_uppercase_shared_role_detected():
-    b = MockBlock("pass", attributes={"role": "SHARED"})
+    b = MockBlock("pass", roles=("SHARED",))
     assert block_has_shared_marker(b) is True
 
 
 def test_lowercase_default_still_works():
-    b = MockBlock("pass", attributes={"role": "reset"})
+    b = MockBlock("pass", roles=("reset",))
     assert block_has_reset_marker(b) is True
 
 
 def test_partial_word_not_matched():
-    b = MockBlock("pass", attributes={"role": "testing"})
+    b = MockBlock("pass", roles=("testing",))
     assert block_has_test_marker(b) is False
 
 
@@ -45,33 +46,19 @@ def test_unmarked_block_still_negative():
 
 
 def test_node_has_role_and_roles_detected():
-    class NodeWithRole:
-        def __init__(self, roles):
-            self.roles = tuple(roles)
-
-        def has_role(self, role: str) -> bool:
-            return role in self.roles
-
-    node_test = MockBlock("pass", attributes={"role": "custom test"})
+    node_test = MockBlock("pass", roles=("custom", "test"))
     assert block_has_test_marker(node_test) is True
     assert block_has_shared_marker(node_test) is False
 
-    node_shared = MockBlock("pass", attributes={"role": "shared"})
+    node_shared = MockBlock("pass", roles=("shared",))
     assert block_has_shared_marker(node_shared) is True
 
-    node_reset = MockBlock("pass", attributes={"role": "reset"})
+    node_reset = MockBlock("pass", roles=("reset",))
     assert block_has_reset_marker(node_reset) is True
 
 
 def test_combined_style_role_shorthand_markers():
     """Verify combined style-role shorthand [source.test,python] produces valid markers and extraction."""
-    from asciidoctest.parser import (
-        block_has_reset_marker,
-        block_has_shared_marker,
-        block_has_test_marker,
-        parse_adoc_tests,
-    )
-
     doc = (
         "= Combined Shorthand\n\n"
         "[source.test,python]\n"
@@ -91,7 +78,7 @@ def test_combined_style_role_shorthand_markers():
         "d = 40\n"
         "----\n"
     )
-    blocks = parse_adoc_tests(doc)
+    blocks = extract_blocks(doc, mode="explicit")
     assert len(blocks) == 4
 
     assert block_has_test_marker(blocks[0]) is True
@@ -112,9 +99,7 @@ def test_combined_style_role_shorthand_markers():
 
 
 def test_extracted_block_has_marker_and_stripped_code():
-    """Verify extracted TestBlock exposes has_marker, markers, stripped_code, and plain_text."""
-    from asciidoctest.parser import parse_adoc_tests
-
+    """Verify extracted ExecutableBlock exposes has_marker, markers, and stripped code."""
     doc = (
         "= Document\n\n"
         "[source.test,python]\n"
@@ -124,7 +109,7 @@ def test_extracted_block_has_marker_and_stripped_code():
         "----\n"
         "<1> callout text\n"
     )
-    blocks = parse_adoc_tests(doc)
+    blocks = extract_blocks(doc, mode="explicit")
     assert len(blocks) == 1
     block = blocks[0]
 
@@ -142,13 +127,6 @@ def test_extracted_block_has_marker_and_stripped_code():
 
 def test_combined_style_role_case_insensitivity():
     """Verify combined style-role shorthand matches case-insensitively."""
-    from asciidoctest.parser import (
-        block_has_reset_marker,
-        block_has_shared_marker,
-        block_has_test_marker,
-        parse_adoc_tests,
-    )
-
     doc = (
         "= Case Test\n\n"
         "[source.TEST,python]\n"
@@ -164,7 +142,7 @@ def test_combined_style_role_case_insensitivity():
         "z = 3\n"
         "----\n"
     )
-    blocks = parse_adoc_tests(doc)
+    blocks = extract_blocks(doc, mode="explicit")
     assert len(blocks) == 3
     assert block_has_test_marker(blocks[0]) is True
     assert block_has_shared_marker(blocks[1]) is True

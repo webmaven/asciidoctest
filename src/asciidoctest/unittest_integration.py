@@ -1,17 +1,26 @@
+import os
 import pathlib
 import types
 import unittest
+from collections.abc import Sequence
 from typing import Any
 
-from asciidoctest.core import iter_module_docstrings, resolve_module
-from asciidoctest.parser import extract_docstring_tests, parse_adoc_tests
-from asciidoctest.runner import run_test_blocks
+from asciidoctest.core import (
+    ExecutableBlock,
+    ExecutionMode,
+    iter_module_docstrings,
+    resolve_module,
+)
+from asciidoctest.parser import extract_blocks_file, extract_docstring_tests
+from asciidoctest.runner import run_blocks
 
 
 class AsciiDocTestCase(unittest.TestCase):
     """TestCase representing sequential execution of test blocks in an .adoc file."""
 
-    def __init__(self, name: str, blocks: list[Any], description: str = "") -> None:
+    def __init__(
+        self, name: str, blocks: Sequence[ExecutableBlock], description: str = ""
+    ) -> None:
         super().__init__()
         self._name = name
         self._blocks = blocks
@@ -19,7 +28,7 @@ class AsciiDocTestCase(unittest.TestCase):
 
     def runTest(self) -> None:
         shared_globals: dict[str, Any] = {}
-        run_test_blocks(self._blocks, shared_globals)
+        run_blocks(self._blocks, globs=shared_globals, fail_fast=True)
 
     def id(self) -> str:
         return self._name
@@ -37,7 +46,7 @@ class DocstringTestCase(unittest.TestCase):
     def __init__(
         self,
         name: str,
-        blocks: list[Any],
+        blocks: Sequence[ExecutableBlock],
         module_globals: dict[str, Any],
         description: str = "",
     ) -> None:
@@ -50,7 +59,7 @@ class DocstringTestCase(unittest.TestCase):
     def runTest(self) -> None:
         # Execute in a copy of the module globals to avoid state leakage across docstrings
         globals_copy = dict(self._module_globals)
-        run_test_blocks(self._blocks, globals_copy)
+        run_blocks(self._blocks, globs=globals_copy, fail_fast=True)
 
     def id(self) -> str:
         return self._name
@@ -62,17 +71,17 @@ class DocstringTestCase(unittest.TestCase):
         return f"{self._name} ({self.__class__.__module__}.{self.__class__.__name__})"
 
 
-def DocFileSuite(*paths: str | pathlib.Path, **kwargs: Any) -> unittest.TestSuite:
+def DocFileSuite(
+    *paths: str | os.PathLike[str], mode: ExecutionMode = "explicit"
+) -> unittest.TestSuite:
     """
-    Creates a unittest.TestSuite for running test blocks extracted from AsciiDoc files.
+    Create a ``unittest.TestSuite`` for running test blocks extracted from AsciiDoc files.
     """
-    mode = kwargs.get("mode", "explicit")
     suite = unittest.TestSuite()
 
-    for path_str in paths:
-        path = pathlib.Path(path_str)
-        content = path.read_text("utf-8")
-        blocks = parse_adoc_tests(content, mode=mode)
+    for path_like in paths:
+        path = pathlib.Path(path_like)
+        blocks = extract_blocks_file(path, mode=mode)
         if blocks:
             test_case = AsciiDocTestCase(
                 name=f"DocFile_{path.stem}",
@@ -84,12 +93,12 @@ def DocFileSuite(*paths: str | pathlib.Path, **kwargs: Any) -> unittest.TestSuit
     return suite
 
 
-def DocTestSuite(module: str | types.ModuleType, **kwargs: Any) -> unittest.TestSuite:
+def DocTestSuite(
+    module: str | types.ModuleType, *, mode: ExecutionMode = "explicit"
+) -> unittest.TestSuite:
     """
-    Creates a unittest.TestSuite for running AsciiDoc docstring tests from a module.
+    Create a ``unittest.TestSuite`` for running AsciiDoc docstring tests from a module.
     """
-    mode = kwargs.get("mode", "explicit")
-
     mod = resolve_module(module)
     suite = unittest.TestSuite()
 

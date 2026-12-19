@@ -1,10 +1,9 @@
 """Golem-style integration tests exercising the programmatic API end-to-end.
 
-These tests verify that ``run_adoc_tests`` and
-``extract_and_run_docstring_tests`` work correctly in integration scenarios
-typical of Golem-style docstring testing workflows: shared contexts,
-fail-fast behaviour, module collision isolation, and graceful handling of
-missing ``include::`` directives.
+These tests verify that ``run_adoc`` and ``run_docstrings`` work correctly in
+integration scenarios typical of Golem-style docstring testing workflows:
+shared contexts, fail-fast behaviour, module collision isolation, and graceful
+handling of missing ``include::`` directives.
 
 Issue #21.
 """
@@ -18,7 +17,8 @@ import pytest
 
 from asciidoctest import (
     AsciiDocTestFailure,
-    run_adoc_tests,
+    run_adoc,
+    run_docstrings,
 )
 
 # ---------------------------------------------------------------------------
@@ -27,7 +27,7 @@ from asciidoctest import (
 
 
 def test_module_docstrings_via_programmatic_api(tmp_path: pathlib.Path) -> None:
-    """A .py file with AsciiDoc docstring tests passes via ``run_adoc_tests``."""
+    """A .py file with AsciiDoc docstring tests passes via ``run_docstrings``."""
     py_file = tmp_path / "calculator.py"
     py_file.write_text(
         textwrap.dedent('''\
@@ -55,19 +55,19 @@ def test_module_docstrings_via_programmatic_api(tmp_path: pathlib.Path) -> None:
         '''),
         encoding="utf-8",
     )
-    result = run_adoc_tests(py_file)
-    assert result["total"] == 2, f"Expected 2 test blocks, got {result['total']}"
-    assert result["passed"] == result["total"]
-    assert result["failed"] == 0
+    result = run_docstrings(py_file)
+    assert result.total == 2, f"Expected 2 test blocks, got {result.total}"
+    assert result.passed == result.total
+    assert result.failed == 0
 
 
 # ---------------------------------------------------------------------------
-# Test 2: setup_globs injected into AsciiDoc test blocks
+# Test 2: globs injected into AsciiDoc test blocks
 # ---------------------------------------------------------------------------
 
 
-def test_setup_globs_injected_into_adoc(tmp_path: pathlib.Path) -> None:
-    """``setup_globs`` values are visible inside every test block."""
+def test_globs_injected_into_adoc(tmp_path: pathlib.Path) -> None:
+    """``globs`` values are visible inside every test block."""
     adoc = tmp_path / "engine.adoc"
     adoc.write_text(
         textwrap.dedent("""\
@@ -85,9 +85,9 @@ def test_setup_globs_injected_into_adoc(tmp_path: pathlib.Path) -> None:
         """),
         encoding="utf-8",
     )
-    result = run_adoc_tests(adoc, setup_globs={"ENGINE": "dag"})
-    assert result["passed"] == 2
-    assert result["failed"] == 0
+    result = run_adoc(adoc, globs={"ENGINE": "dag"})
+    assert result.passed == 2
+    assert result.failed == 0
 
 
 # ---------------------------------------------------------------------------
@@ -117,14 +117,14 @@ def test_fail_fast_halts_at_first_failure(tmp_path: pathlib.Path) -> None:
 
     # fail_fast=True: raises on the very first failing block
     with pytest.raises(AsciiDocTestFailure):
-        run_adoc_tests(adoc, fail_fast=True)
+        run_adoc(adoc, fail_fast=True)
 
     # fail_fast=False: collects both failures without raising
-    result = run_adoc_tests(adoc, fail_fast=False)
-    assert result["failed"] == 2
-    assert result["total"] == 2
-    assert result["passed"] == 0
-    assert len(result["failures"]) == 2
+    result = run_adoc(adoc, fail_fast=False)
+    assert result.failed == 2
+    assert result.total == 2
+    assert result.passed == 0
+    assert len(result.failures) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -163,16 +163,16 @@ def test_same_stem_collision_isolated(tmp_path: pathlib.Path) -> None:
         encoding="utf-8",
     )
 
-    result_a = run_adoc_tests(pkg_a / "__init__.py")
-    result_b = run_adoc_tests(pkg_b / "__init__.py")
+    result_a = run_docstrings(pkg_a / "__init__.py")
+    result_b = run_docstrings(pkg_b / "__init__.py")
 
-    assert result_a["passed"] == 1, f"pkg_a failed: {result_a}"
-    assert result_b["passed"] == 1, f"pkg_b failed: {result_b}"
+    assert result_a.passed == 1, f"pkg_a failed: {result_a}"
+    assert result_b.passed == 1, f"pkg_b failed: {result_b}"
 
     # Also exercise the directory mode which walks both
-    result_dir = run_adoc_tests(tmp_path)
-    assert result_dir["passed"] == 2
-    assert result_dir["failed"] == 0
+    result_dir = run_docstrings(tmp_path)
+    assert result_dir.passed == 2
+    assert result_dir.failed == 0
 
 
 # ---------------------------------------------------------------------------
@@ -194,13 +194,13 @@ def test_line_numbers_present_in_failures(tmp_path: pathlib.Path) -> None:
         """),
         encoding="utf-8",
     )
-    result = run_adoc_tests(adoc, fail_fast=False)
-    assert result["failed"] == 1
-    assert len(result["failures"]) == 1
-    detail = result["failures"][0]
+    result = run_adoc(adoc, fail_fast=False)
+    assert result.failed == 1
+    assert len(result.failures) == 1
+    detail = result.failures[0]
     # The failure message should contain "line" to indicate location context
-    assert "line" in detail["message"].lower(), (
-        f"Expected 'line' in failure message, got: {detail['message']!r}"
+    assert "line" in detail.message.lower(), (
+        f"Expected 'line' in failure message, got: {detail.message!r}"
     )
 
 
@@ -228,6 +228,6 @@ def test_include_directives_gracefully_ignored(tmp_path: pathlib.Path) -> None:
         encoding="utf-8",
     )
     # Should not raise — include is passively ignored
-    result = run_adoc_tests(adoc)
-    assert result["passed"] == 1
-    assert result["failed"] == 0
+    result = run_adoc(adoc)
+    assert result.passed == 1
+    assert result.failed == 0

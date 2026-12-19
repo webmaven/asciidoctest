@@ -4,19 +4,28 @@ from asciidoctest.core import ExecutableBlock
 from asciidoctest.parser import (
     block_get_shared_context,
     block_has_reset_marker,
-    parse_adoc_tests,
+    extract_blocks,
 )
-from asciidoctest.runner import run_test_blocks
+from asciidoctest.runner import run_blocks
 
 
-def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
+def MockBlock(
+    content,
+    is_interactive=False,
+    line_number=1,
+    attributes=None,
+    markers=(),
+    roles=(),
+):
     attrs = attributes or {}
     return ExecutableBlock(
         language="python",
         code=content,
         line=line_number,
         is_interactive=is_interactive,
-        _attributes=attrs,
+        markers=tuple(markers),
+        roles=tuple(roles),
+        attributes=attrs,
     )
 
 
@@ -30,7 +39,7 @@ def test_explicit_reset_marker():
         ),
     ]
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
     assert "a" not in shared_globals
     assert shared_globals.get("b") == 20
 
@@ -51,7 +60,7 @@ def test_named_context_scopes():
         ),
     ]
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_named_context_ephemeral_test():
@@ -64,7 +73,7 @@ def test_named_context_ephemeral_test():
         MockBlock("assert val == 'persistent'", attributes={"shared": "db_ctx"}),
     ]
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
 
 
 def test_parse_named_context_and_reset_from_adoc():
@@ -86,7 +95,7 @@ def test_parse_named_context_and_reset_from_adoc():
         z = 99
         ----
         """)
-    blocks = parse_adoc_tests(content)
+    blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 3
     assert block_get_shared_context(blocks[0]) == "auth_flow"
     assert block_has_reset_marker(blocks[2]) is True
@@ -116,14 +125,14 @@ def test_interactive_named_context_and_reset():
         ),
     ]
     shared_globals = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
     assert "val" not in shared_globals
 
 
 def test_reset_marker_variations():
-    b_role = MockBlock("pass", attributes={"role": "reset"})
-    b_multi_role = MockBlock("pass", attributes={"role": "custom reset other"})
-    b_pos = MockBlock("pass", attributes={"positional": ["source", "python", "reset"]})
+    b_role = MockBlock("pass", roles=("reset",))
+    b_multi_role = MockBlock("pass", roles=("custom", "reset", "other"))
+    b_pos = MockBlock("pass", markers=("source", "python", "reset"))
     b_attr = MockBlock("pass", attributes={"reset": "true"})
     b_plain = MockBlock("pass", attributes={})
 
@@ -161,6 +170,6 @@ def test_shared_none_does_not_pollute_named_context_namespace():
         MockBlock("assert x == 42", attributes={"shared": "none"}),
     ]
     shared_globals: dict[str, object] = {}
-    run_test_blocks(blocks, shared_globals)
+    run_blocks(blocks, globs=shared_globals, fail_fast=True)
     # x should still be accessible from the default shared context
     assert shared_globals.get("x") == 42
