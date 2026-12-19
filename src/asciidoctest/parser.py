@@ -1,6 +1,7 @@
 import ast
 import os
 import pathlib
+from typing import Any
 
 from asciidoctest.core import (
     MARKER_REGEX,
@@ -10,14 +11,26 @@ from asciidoctest.core import (
     _extract_blocks_from_ast,
 )
 
+_FALSY_ATTR_VALUES = frozenset({"false", "0", "no", "none", ""})
+_NAMED_CONTEXT_EXCLUDED = _FALSY_ATTR_VALUES | frozenset({"true", "1", "yes", "reset"})
+
+
+def _is_falsy_attr(value: Any) -> bool:
+    if value is False or value is None:
+        return True
+    if isinstance(value, str):
+        return value.strip().lower() in _FALSY_ATTR_VALUES
+    return not bool(value)
+
 
 def _has_marker_or_attr(block: ExecutableBlock, marker: str) -> bool:
+    target = marker.lower()
+    for k, v in block.attributes.items():
+        if k.lower() == target:
+            return not _is_falsy_attr(v)
     if block.has_marker(marker):
         return True
-    target = marker.lower()
-    if any(r.lower() == target for r in block.roles):
-        return True
-    return any(k.lower() == target for k in block.attributes)
+    return any(r.lower() == target for r in block.roles)
 
 
 def block_has_test_marker(block: ExecutableBlock) -> bool:
@@ -40,12 +53,18 @@ def block_get_shared_context(block: ExecutableBlock) -> str | None:
     Return the named shared context identifier if specified (e.g. ``shared="context_name"``),
     or ``None`` if it uses default shared context or is not shared.
 
-    The values ``"none"`` and ``"reset"`` are treated as falsy and do not create named contexts.
+    Falsy values (``False``, ``"false"``, ``"0"``, ``"no"``, ``"none"``), generic
+    truthy flags (``True``, ``"true"``, ``"1"``, ``"yes"``), and ``"reset"`` do not
+    create named contexts.
     """
-    _FALSY_SHARED = {"true", "1", "yes", "false", "0", "no", "none", "reset"}
-    shared_val = block.attributes.get("shared")
-    if shared_val and str(shared_val).lower() not in _FALSY_SHARED:
-        return str(shared_val)
+    for k, shared_val in block.attributes.items():
+        if k.lower() == "shared":
+            if _is_falsy_attr(shared_val) or shared_val is True:
+                return None
+            val_str = str(shared_val).strip()
+            if val_str.lower() not in _NAMED_CONTEXT_EXCLUDED:
+                return val_str
+            return None
     return None
 
 
@@ -74,15 +93,14 @@ def _select_blocks_by_mode(
 def extract_blocks(
     source: str,
     *,
-    mode: ExecutionMode | None = None,
+    mode: ExecutionMode | None = "explicit",
     preprocess_directives: bool = False,
     base_dir: str | os.PathLike[str] | None = None,
 ) -> list[ExecutableBlock]:
     """Parse AsciiDoc *source* and extract :class:`ExecutableBlock` items.
 
-    When *mode* is ``None``, all listing blocks are returned unfiltered.
-    When *mode* is ``"explicit"`` or ``"eager"``, blocks are filtered
-    according to that execution mode.
+    When *mode* is ``"explicit"`` (default) or ``"eager"``, blocks are filtered
+    according to that execution mode.  Pass ``mode=None`` for unfiltered blocks.
     """
     all_blocks = _extract_all_blocks(
         source,
@@ -96,7 +114,7 @@ def extract_blocks(
 def extract_blocks_file(
     path: str | os.PathLike[str],
     *,
-    mode: ExecutionMode | None = None,
+    mode: ExecutionMode | None = "explicit",
     preprocess_directives: bool = False,
 ) -> list[ExecutableBlock]:
     """Read an AsciiDoc file at *path* and extract :class:`ExecutableBlock` items."""
@@ -111,7 +129,10 @@ def extract_blocks_file(
 
 
 def extract_docstring_tests(
-    docstring: str, *, mode: ExecutionMode = "explicit", fast_check: bool = True
+    docstring: str,
+    *,
+    mode: ExecutionMode | None = "explicit",
+    fast_check: bool = True,
 ) -> list[ExecutableBlock]:
     """Extract :class:`ExecutableBlock` items from a Python docstring."""
     if fast_check and not MARKER_REGEX.search(docstring):

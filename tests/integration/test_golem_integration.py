@@ -17,7 +17,7 @@ import pytest
 
 from asciidoctest import (
     AsciiDocTestFailure,
-    run_adoc,
+    run_adoc_file,
     run_docstrings,
 )
 
@@ -85,7 +85,7 @@ def test_globs_injected_into_adoc(tmp_path: pathlib.Path) -> None:
         """),
         encoding="utf-8",
     )
-    result = run_adoc(adoc, globs={"ENGINE": "dag"})
+    result = run_adoc_file(adoc, globs={"ENGINE": "dag"})
     assert result.passed == 2
     assert result.failed == 0
 
@@ -117,10 +117,10 @@ def test_fail_fast_halts_at_first_failure(tmp_path: pathlib.Path) -> None:
 
     # fail_fast=True: raises on the very first failing block
     with pytest.raises(AsciiDocTestFailure):
-        run_adoc(adoc, fail_fast=True)
+        run_adoc_file(adoc, fail_fast=True)
 
     # fail_fast=False: collects both failures without raising
-    result = run_adoc(adoc, fail_fast=False)
+    result = run_adoc_file(adoc, fail_fast=False)
     assert result.failed == 2
     assert result.total == 2
     assert result.passed == 0
@@ -194,7 +194,7 @@ def test_line_numbers_present_in_failures(tmp_path: pathlib.Path) -> None:
         """),
         encoding="utf-8",
     )
-    result = run_adoc(adoc, fail_fast=False)
+    result = run_adoc_file(adoc, fail_fast=False)
     assert result.failed == 1
     assert len(result.failures) == 1
     detail = result.failures[0]
@@ -228,6 +228,6 @@ def test_include_directives_gracefully_ignored(tmp_path: pathlib.Path) -> None:
         encoding="utf-8",
     )
     # Should not raise — include is passively ignored
-    result = run_adoc(adoc)
+    result = run_adoc_file(adoc)
     assert result.passed == 1
     assert result.failed == 0

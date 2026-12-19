@@ -1,20 +1,20 @@
 import contextlib
 import doctest
+import itertools
 import traceback
-import typing
-from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from typing import Any
 
 from asciidoctrine import AsciiDocError
 
 from asciidoctest.core import (
-    LANGUAGE_RUNNERS,
+    INTERACTIVE_PROMPT_REGEX,
     ExecutableBlock,
     LanguageRunner,
     TestFailureDetail,
     TestSuiteResult,
+    get_language_runners,
     register_language_runner,
 )
 from asciidoctest.parser import (
@@ -91,36 +91,34 @@ class CustomDocTestRunner(doctest.DocTestRunner):
 
 
 class PythonRunner:
-    def _run_blocks_with_counts(
+    """Default :class:`LanguageRunner` for Python interactive and script blocks."""
+
+    def run(
         self,
         blocks: Sequence[ExecutableBlock],
+        *,
+        globs: dict[str, Any] | None = None,
+        fail_fast: bool = False,
         context_factory: Callable[
             [ExecutableBlock], AbstractContextManager[dict[str, Any]]
         ]
         | None = None,
-        *,
-        _shared_globals: dict[str, Any] | None = None,
-        fail_fast: bool = False,
-    ) -> tuple[int, int, list[TestFailureDetail]]:
+    ) -> TestSuiteResult:
         failures: list[TestFailureDetail] = []
         passed_count = 0
         failed_count = 0
         optionflags = doctest.ELLIPSIS | doctest.IGNORE_EXCEPTION_DETAIL
 
         @contextlib.contextmanager
-        def null_context(block: ExecutableBlock) -> typing.Iterator[dict[str, Any]]:
+        def null_context(block: ExecutableBlock) -> Iterator[dict[str, Any]]:
             yield {}
 
         ctx_factory = context_factory or null_context
 
         named_contexts: dict[str, dict[str, Any]] = {}
         current_section_id: int | None = None
-        initial_globals: dict[str, Any] = (
-            _shared_globals.copy() if _shared_globals is not None else {}
-        )
-        default_shared: dict[str, Any] = (
-            _shared_globals if _shared_globals is not None else {}
-        )
+        initial_globals: dict[str, Any] = dict(globs) if globs is not None else {}
+        default_shared: dict[str, Any] = dict(initial_globals)
 
         for block in blocks:
             block_failures: list[TestFailureDetail] = []
@@ -165,7 +163,7 @@ class PythonRunner:
                 if test_env:
                     test_globals.update(test_env)
 
-                if block.is_interactive:
+                if block.is_interactive and INTERACTIVE_PROMPT_REGEX.search(block.code):
                     parser = doctest.DocTestParser()
                     test = parser.get_doctest(
                         block.code,
@@ -235,25 +233,12 @@ class PythonRunner:
             else:
                 passed_count += 1
 
-        return passed_count, failed_count, failures
-
-    def run(
-        self,
-        blocks: list[ExecutableBlock],
-        context_factory: Callable[
-            [ExecutableBlock], AbstractContextManager[dict[str, Any]]
-        ]
-        | None = None,
-        *,
-        _shared_globals: dict[str, Any] | None = None,
-    ) -> list[TestFailureDetail]:
-        _, _, failures = self._run_blocks_with_counts(
-            blocks,
-            context_factory=context_factory,
-            _shared_globals=_shared_globals,
-            fail_fast=False,
+        return TestSuiteResult(
+            total=passed_count + failed_count,
+            passed=passed_count,
+            failed=failed_count,
+            failures=tuple(failures),
         )
-        return failures
 
 
 register_language_runner("python", PythonRunner())
@@ -269,51 +254,31 @@ def run_blocks(
     | None = None,
 ) -> TestSuiteResult:
     """Execute *blocks* using registered or custom language runners."""
-    shared_globals = globs if globs is not None else {}
-    runners = language_runners if language_runners is not None else LANGUAGE_RUNNERS
-
-    @contextlib.contextmanager
-    def wrapped_ctx(block: ExecutableBlock) -> typing.Iterator[dict[str, Any]]:
-        if context_factory:
-            with context_factory(block) as extra:
-                yield {**shared_globals, **extra}
-        else:
-            yield dict(shared_globals)
-
-    by_lang: dict[str, list[ExecutableBlock]] = defaultdict(list)
-    for b in blocks:
-        by_lang[b.language].append(b)
+    shared_globals = dict(globs) if globs is not None else {}
+    runners = get_language_runners(language_runners)
+    eligible = [b for b in blocks if b.language.strip().lower() in runners]
 
     total_passed = 0
     total_failed = 0
     all_failures: list[TestFailureDetail] = []
 
-    for lang, lang_blocks in by_lang.items():
-        runner = runners.get(lang)
-        if runner is None:
-            continue
-        if isinstance(runner, PythonRunner):
-            passed, failed, failures = runner._run_blocks_with_counts(
-                lang_blocks,
-                context_factory=context_factory,
-                _shared_globals=shared_globals,
-                fail_fast=fail_fast,
-            )
-            total_passed += passed
-            total_failed += failed
-            all_failures.extend(failures)
-        else:
-            failures = runner.run(lang_blocks, context_factory=wrapped_ctx)
-            if failures:
-                if fail_fast:
-                    first = failures[0]
-                    raise AsciiDocTestFailure(first.message, detail=first)
-                lang_failed = min(len(lang_blocks), len(failures))
-                total_failed += lang_failed
-                total_passed += len(lang_blocks) - lang_failed
-                all_failures.extend(failures)
-            else:
-                total_passed += len(lang_blocks)
+    for lang, group in itertools.groupby(
+        eligible, key=lambda b: b.language.strip().lower()
+    ):
+        runner = runners[lang]
+        lang_blocks = list(group)
+        result = runner.run(
+            lang_blocks,
+            globs=dict(shared_globals),
+            fail_fast=fail_fast,
+            context_factory=context_factory,
+        )
+        if fail_fast and result.failures:
+            first = result.failures[0]
+            raise AsciiDocTestFailure(first.message, detail=first)
+        total_passed += result.passed
+        total_failed += result.failed
+        all_failures.extend(result.failures)
 
     return TestSuiteResult(
         total=total_passed + total_failed,

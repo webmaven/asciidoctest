@@ -61,7 +61,7 @@ def test_extract_blocks_file_with_markers(tmp_path: Path) -> None:
         "= Title\n\n[source,python]\n----\nprint('hello')\n----\n",
         encoding="utf-8",
     )
-    blocks = extract_blocks_file(doc_path)
+    blocks = extract_blocks_file(doc_path, mode=None)
     assert len(blocks) == 1
     assert blocks[0].language == "python"
     assert blocks[0].code == "print('hello')"
@@ -70,7 +70,8 @@ def test_extract_blocks_file_with_markers(tmp_path: Path) -> None:
 
 def test_extract_blocks_mode_filtering() -> None:
     doc = "= Title\n\n[source,python]\n----\nx = 1\n----\n"
-    assert len(extract_blocks(doc)) == 1
+    assert extract_blocks(doc) == []
+    assert len(extract_blocks(doc, mode=None)) == 1
     assert extract_blocks(doc, mode="explicit") == []
     assert len(extract_blocks(doc, mode="eager")) == 1
 
@@ -109,8 +110,8 @@ def test_test_failure_detail_and_suite_result_dataclasses() -> None:
 
 
 class DummyRunner(LanguageRunner):
-    def run(self, blocks, context_factory=None):
-        return []
+    def run(self, blocks, *, globs=None, fail_fast=False, context_factory=None):
+        return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
 
 
 def test_language_runner_protocol() -> None:
@@ -118,10 +119,10 @@ def test_language_runner_protocol() -> None:
         def __init__(self) -> None:
             self.seen: list[str] = []
 
-        def run(self, blocks, context_factory=None):
+        def run(self, blocks, *, globs=None, fail_fast=False, context_factory=None):
             for b in blocks:
                 self.seen.append(b.code)
-            return []
+            return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
 
     runner = RecordingRunner()
     assert callable(getattr(runner, "run", None))
@@ -203,11 +204,11 @@ def test_failure_detail_populates_want_got_lineno() -> None:
         is_interactive=True,
         markers=("test",),
     )
-    failures = runner.run([block])
-    assert len(failures) == 1
-    assert failures[0].want.strip() == "3"
-    assert failures[0].got.strip() == "2"
-    assert failures[0].lineno == 10
+    res = runner.run([block])
+    assert len(res.failures) == 1
+    assert res.failures[0].want.strip() == "3"
+    assert res.failures[0].got.strip() == "2"
+    assert res.failures[0].lineno == 10
 
     adoc = "= Doc\n\n[source,python,test]\n----\n>>> 2 + 2\n5\n----\n"
     result = run_adoc(adoc, fail_fast=False)
@@ -230,12 +231,12 @@ def test_language_runners_map_and_context_factory_hook() -> None:
             events.append(f"exit:{block.line}")
 
     class CustomBashRunner:
-        def run(self, blocks, context_factory=None):
+        def run(self, blocks, *, globs=None, fail_fast=False, context_factory=None):
             for b in blocks:
                 if context_factory:
                     with context_factory(b) as env:
                         events.append(f"run:{b.code}:{env.get('injected')}")
-            return []
+            return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
 
     py_block = ExecutableBlock(
         language="python",
@@ -307,12 +308,12 @@ def test_customlang_runner_via_run_adoc() -> None:
             seen.append(("exit", block.language, None))
 
     class CustomLangRunner:
-        def run(self, blocks, context_factory=None):
+        def run(self, blocks, *, globs=None, fail_fast=False, context_factory=None):
             for b in blocks:
                 if context_factory:
                     with context_factory(b) as env:
                         seen.append(("run", b.code, env.get("token")))
-            return []
+            return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
 
     adoc = "= Doc\n\n[source,customlang,test]\n----\nhello custom\n----\n"
     result = run_adoc(
@@ -378,19 +379,20 @@ def test_extract_blocks_invalid_mode_raises() -> None:
 
 def test_run_blocks_unregistered_language_and_custom_runner_failures() -> None:
     class FailingRunner:
-        def run(self, blocks, context_factory=None):
+        def run(self, blocks, *, globs=None, fail_fast=False, context_factory=None):
             if context_factory:
                 with context_factory(blocks[0]) as env:
                     assert env == {"k": 1}
-            return [
-                TestFailureDetail(
-                    lineno=blocks[0].line,
-                    got="err",
-                    want="ok",
-                    name="custom",
-                    message="custom failure",
-                )
-            ]
+            detail = TestFailureDetail(
+                lineno=blocks[0].line,
+                got="err",
+                want="ok",
+                name="custom",
+                message="custom failure",
+            )
+            if fail_fast:
+                raise AsciiDocTestFailure(detail.message)
+            return TestSuiteResult(total=1, passed=0, failed=1, failures=(detail,))
 
     unknown = ExecutableBlock(language="unknown_lang", code="noop", line=1)
     custom = ExecutableBlock(language="failing_lang", code="fail", line=2)

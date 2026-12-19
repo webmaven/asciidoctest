@@ -8,17 +8,26 @@ This document lists notable changes and releases for `asciidoctest`.
 === Added
 
 * Exported `__version__` (`"0.3.0a1"`) and `ExecutionMode` (`Literal["explicit", "eager"]`) from `asciidoctest.__init__` and included them in `__all__`.
-* Added orthogonal keyword-only top-level API: `extract_blocks`, `extract_blocks_file`, `run_blocks`, `run_adoc`, and `run_docstrings`, with consistent `fail_fast: bool = False` defaults and `str | os.PathLike[str]` path support.
-* Added `TestSuiteResult.ok` property and explicit `section_title` / `section_id` public fields on `ExecutableBlock`.
+* Added orthogonal keyword-only top-level API: `extract_blocks`, `extract_blocks_file`, `run_blocks`, `run_adoc` (raw AsciiDoc strings), `run_adoc_file` (`.adoc` files and directories), and `run_docstrings`, with consistent `mode: ExecutionMode | None = "explicit"`, `fail_fast: bool = False`, and `str | os.PathLike[str]` path support.
+* Added `TestSuiteResult.ok` property, `TestFailureDetail.source` field (populated with file paths during directory and file runs), and explicit `section_title` / `section_id` public fields on `ExecutableBlock`.
 
 === Changed
 
 * `AsciiDocTestFailure` now inherits from both `asciidoctrine.AsciiDocError` and `AssertionError`.
-* Converted `TestFailureDetail` and `TestSuiteResult` from `TypedDict` to `@dataclass(frozen=True, slots=True)`.
-* Cleaned up `ExecutableBlock` as `@dataclass(frozen=True, slots=True)` with public `markers`, `roles`, `attributes`, `section_title`, and `section_id` fields, removing private `_markers`/`_roles`/`_attributes`, `.content`/`.line_number` aliases, manual `has_marker()` re-parsing, and `"__section_title__"`/`"__section_id__"` dict smuggling.
-* Added explicit typed signatures (`mode: ExecutionMode = "explicit"`) to `DocFileSuite` and `DocTestSuite`.
+* Converted `TestFailureDetail` and `TestSuiteResult` from `TypedDict` to `@dataclass(frozen=True, slots=True)` with `__test__ = False` to prevent `PytestCollectionWarning`.
+* Cleaned up `ExecutableBlock` as `@dataclass(frozen=True, slots=True)` with frozen `MappingProxyType` `attributes`, public `markers`, `roles`, `section_title`, and `section_id` fields, removing private `_markers`/`_roles`/`_attributes`, `.content`/`.line_number` aliases, manual `has_marker()` re-parsing, and `"__section_title__"`/`"__section_id__"` dict smuggling.
+* Unified `@runtime_checkable class LanguageRunner(Protocol)` with `run(blocks, *, globs=None, fail_fast=False, context_factory=None) -> TestSuiteResult`, implemented directly on `PythonRunner`, executing contiguous language runs in document order and merging `language_runners` overrides over defaults.
+* Normalized language keys via `.strip().lower()` in `register_language_runner` and runner lookups, guarded `LANGUAGE_RUNNERS` and `load_module_from_path` (`sys.path`/`sys.modules`) with `threading.RLock`, and ensured `run_blocks()` always copies caller `globs`.
+* Added explicit typed signatures (`mode: ExecutionMode = "explicit"`) to `DocFileSuite` and `DocTestSuite`, and allowed `ValueError` to propagate from `DocTestSuite` on invalid modes.
 * Migrated `asciidoctrine.parse_to_ast` to `asciidoctrine.parse_ast` in `asciidoctest.core`.
 * **Documentation Portal (Golem Migration):** Migrated documentation build from Sphinx to Golem (`[tool.golem]` in `pyproject.toml`), added GitHub Pages deployment workflow (`.github/workflows/deploy-docs.yml`), and adopted the shared **Malachite** green/gold theme (`themes/malachite/`).
+
+=== Fixed
+
+* Restricted `is_interactive` prompt detection to `^[ \t]*>>>(?:\s|$)` so string literals containing `>>>` (such as `assert False, "a >>> b"`) execute as non-interactive blocks instead of silently passing doctest.
+* Rejected falsy marker attribute values (`False`, `"false"`, `"0"`, `"no"`, `"none"`) in `_has_marker_or_attr` and `block_get_shared_context` so `[source,python,shared=false]` and `test=false` do not enable markers.
+* Fixed `--asciidoctest-mode` CLI option default (`None`) in `pytest_plugin.py` so `asciidoctest_mode` in `pyproject.toml`/`pytest.ini` is respected, and reused `MARKER_REGEX` from `core.py` for `.py` discovery.
+* Skipped importing `.py` files in `run_docstrings()` unless their docstrings actually contain executable blocks.
 
 === Removed
 

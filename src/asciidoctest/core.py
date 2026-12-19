@@ -5,12 +5,14 @@ import inspect
 import os
 import re
 import sys
+import threading
 import types
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from types import MappingProxyType
+from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
 
 from asciidoctrine import parse_ast
 from asciidoctrine.nodes import Listing, Section
@@ -28,9 +30,12 @@ class ExecutableBlock:
     is_interactive: bool = False
     markers: tuple[str, ...] = ()
     roles: tuple[str, ...] = ()
-    attributes: Mapping[str, Any] = field(default_factory=dict)
+    attributes: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     section_title: str = "Document"
     section_id: int = 0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "attributes", MappingProxyType(dict(self.attributes)))
 
     def has_marker(self, marker: str, *, case_sensitive: bool = False) -> bool:
         """Return ``True`` if *marker* is present in :attr:`markers`."""
@@ -44,16 +49,21 @@ class ExecutableBlock:
 class TestFailureDetail:
     """Structured information about a single test block failure."""
 
+    __test__: ClassVar[bool] = False
+
     lineno: int
     got: str
     want: str
     name: str
     message: str
+    source: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class TestSuiteResult:
     """Aggregate result returned by programmatic test runners."""
+
+    __test__: ClassVar[bool] = False
 
     total: int
     passed: int
@@ -66,22 +76,50 @@ class TestSuiteResult:
         return self.failed == 0
 
 
+@runtime_checkable
 class LanguageRunner(Protocol):
+    """Protocol for pluggable language execution backends."""
+
     def run(
         self,
-        blocks: list[ExecutableBlock],
+        blocks: Sequence[ExecutableBlock],
+        *,
+        globs: dict[str, Any] | None = None,
+        fail_fast: bool = False,
         context_factory: Callable[
             [ExecutableBlock], AbstractContextManager[dict[str, Any]]
         ]
         | None = None,
-    ) -> list[TestFailureDetail]: ...
+    ) -> TestSuiteResult: ...
 
 
+_RUNNER_LOCK = threading.RLock()
+_MODULE_LOAD_LOCK = threading.RLock()
 LANGUAGE_RUNNERS: dict[str, LanguageRunner] = {}
 
 
 def register_language_runner(language: str, runner: LanguageRunner) -> None:
-    LANGUAGE_RUNNERS[language] = runner
+    """Register a :class:`LanguageRunner` for *language* (case-insensitive)."""
+    normalized = language.strip().lower()
+    if not normalized:
+        raise ValueError("Language name must not be empty")
+    with _RUNNER_LOCK:
+        LANGUAGE_RUNNERS[normalized] = runner
+
+
+def get_language_runners(
+    overrides: Mapping[str, LanguageRunner] | None = None,
+) -> dict[str, LanguageRunner]:
+    """Return a normalized snapshot of registered runners merged with *overrides*."""
+    with _RUNNER_LOCK:
+        merged = dict(LANGUAGE_RUNNERS)
+    if overrides:
+        for lang, runner in overrides.items():
+            merged[lang.strip().lower()] = runner
+    return merged
+
+
+INTERACTIVE_PROMPT_REGEX = re.compile(r"^[ \t]*>>>(?:\s|$)", re.MULTILINE)
 
 
 def _listing_to_executable_block(
@@ -102,7 +140,7 @@ def _listing_to_executable_block(
 
     code = node.stripped_code or node.plain_text
 
-    is_interactive = ">>>" in code
+    is_interactive = bool(INTERACTIVE_PROMPT_REGEX.search(code))
 
     return ExecutableBlock(
         language=language,
@@ -199,54 +237,55 @@ def load_module_from_path(path: str | os.PathLike[str]) -> types.ModuleType:
     if spec is None or spec.loader is None:
         raise ImportError(f"Could not load spec for {resolved_path}")
 
-    saved_modules: dict[str, Any] = {}
+    with _MODULE_LOAD_LOCK:
+        saved_modules: dict[str, Any] = {}
 
-    # Register parent packages in sys.modules, isolating against stale entries
-    if not is_standalone:
-        parent_module_name = ""
-        for part in pkg_parts[:-1]:
-            parent_module_name = (
-                f"{parent_module_name}.{part}" if parent_module_name else part
-            )
-            parent_dir = current
-            for p in parent_module_name.split("."):
-                parent_dir = parent_dir / p
-            expected_init = (parent_dir / "__init__.py").resolve()
-
-            existing = sys.modules.get(parent_module_name, _MISSING)
-            existing_file = (
-                getattr(existing, "__file__", None)
-                if existing is not _MISSING
-                else None
-            )
-            if existing is _MISSING or (
-                not existing_file or Path(existing_file).resolve() != expected_init
-            ):
-                saved_modules[parent_module_name] = existing
-                parent_spec = importlib.util.spec_from_file_location(
-                    parent_module_name, expected_init
+        # Register parent packages in sys.modules, isolating against stale entries
+        if not is_standalone:
+            parent_module_name = ""
+            for part in pkg_parts[:-1]:
+                parent_module_name = (
+                    f"{parent_module_name}.{part}" if parent_module_name else part
                 )
-                if parent_spec and parent_spec.loader:
-                    parent_mod = importlib.util.module_from_spec(parent_spec)
-                    sys.modules[parent_module_name] = parent_mod
-                    parent_spec.loader.exec_module(parent_mod)
+                parent_dir = current
+                for p in parent_module_name.split("."):
+                    parent_dir = parent_dir / p
+                expected_init = (parent_dir / "__init__.py").resolve()
 
-    saved_modules[module_name] = sys.modules.get(module_name, _MISSING)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
+                existing = sys.modules.get(parent_module_name, _MISSING)
+                existing_file = (
+                    getattr(existing, "__file__", None)
+                    if existing is not _MISSING
+                    else None
+                )
+                if existing is _MISSING or (
+                    not existing_file or Path(existing_file).resolve() != expected_init
+                ):
+                    saved_modules[parent_module_name] = existing
+                    parent_spec = importlib.util.spec_from_file_location(
+                        parent_module_name, expected_init
+                    )
+                    if parent_spec and parent_spec.loader:
+                        parent_mod = importlib.util.module_from_spec(parent_spec)
+                        sys.modules[parent_module_name] = parent_mod
+                        parent_spec.loader.exec_module(parent_mod)
 
-    # Insert package root into sys.path so relative imports work
-    sys.path.insert(0, str(current))
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        if sys.path[0] == str(current):
-            sys.path.pop(0)
-        for name, prev in saved_modules.items():
-            if prev is _MISSING:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = prev
+        saved_modules[module_name] = sys.modules.get(module_name, _MISSING)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+
+        # Insert package root into sys.path so relative imports work
+        sys.path.insert(0, str(current))
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            if sys.path and sys.path[0] == str(current):
+                sys.path.pop(0)
+            for name, prev in saved_modules.items():
+                if prev is _MISSING:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = prev
 
     return module
 

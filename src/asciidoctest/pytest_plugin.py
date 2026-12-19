@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr
 
-from asciidoctest.core import ExecutableBlock, ExecutionMode
+from asciidoctest.core import MARKER_REGEX, ExecutableBlock, ExecutionMode
 from asciidoctest.parser import (
     extract_blocks,
     extract_docstring_tests,
@@ -21,7 +21,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption(
         "--asciidoctest-mode",
         action="store",
-        default="explicit",
+        default=None,
         choices=["explicit", "eager"],
         help="asciidoctest target selection mode: 'explicit' or 'eager'",
     )
@@ -56,7 +56,7 @@ def pytest_collect_file(
         except (OSError, UnicodeDecodeError):
             return None
         # Quick pre-filter to keep discovery fast while catching [source], [listing], and >>>
-        if re.search(r"\[(?:source|listing)\b|^\s*>>>", content, re.MULTILINE):
+        if MARKER_REGEX.search(content):
             return PythonDocstringFile.from_parent(parent, path=file_path)
     return None
 

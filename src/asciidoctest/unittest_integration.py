@@ -99,6 +99,8 @@ def DocTestSuite(
     """
     Create a ``unittest.TestSuite`` for running AsciiDoc docstring tests from a module.
     """
+    if mode not in ("explicit", "eager"):
+        raise ValueError(f"Invalid execution mode: {mode!r}")
     mod = resolve_module(module)
     suite = unittest.TestSuite()
 
@@ -113,6 +115,8 @@ def DocTestSuite(
                     description=f"Docstring tests for {name}",
                 )
                 suite.addTest(test_case)
+        except ValueError:
+            raise
         except Exception:
             pass
 

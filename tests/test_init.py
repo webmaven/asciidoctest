@@ -54,6 +54,7 @@ def test_all_attribute_contents() -> None:
         "extract_blocks_file",
         "register_language_runner",
         "run_adoc",
+        "run_adoc_file",
         "run_blocks",
         "run_docstrings",
     ]

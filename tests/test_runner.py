@@ -122,16 +122,21 @@ def test_case_c_test_only_is_isolated_and_ephemeral():
 
 
 def test_case_b_shared_only_is_read_write_and_persistent():
-    # 'shared' blocks run in persistent, read-write shared globals
+    # 'shared' blocks run in persistent, read-write shared globals without mutating caller globs
     blocks = [
         MockBlock("a = 200", is_interactive=False, attributes={"shared": "true"}),
         MockBlock("b = a + 50", is_interactive=False, attributes={"shared": "true"}),
         MockBlock(">>> b\n250\n", is_interactive=True, attributes={"shared": "true"}),
+        MockBlock(
+            "assert a == 200 and b == 250 and INIT == 1",
+            is_interactive=False,
+            attributes={"shared": "true"},
+        ),
     ]
-    shared_globals = {}
-    run_blocks(blocks, globs=shared_globals, fail_fast=True)
-    assert shared_globals.get("a") == 200
-    assert shared_globals.get("b") == 250
+    shared_globals = {"INIT": 1}
+    result = run_blocks(blocks, globs=shared_globals, fail_fast=True)
+    assert result.passed == 4
+    assert shared_globals == {"INIT": 1}
 
 
 def test_case_a_shared_and_test_is_ephemeral_copy():
@@ -145,17 +150,17 @@ def test_case_a_shared_and_test_is_ephemeral_copy():
             is_interactive=False,
             attributes={"shared": "true", "test": "true"},
         ),
-        # Confirm that 'b' was NOT written back to shared_globals
+        # Confirm that 'b' was NOT written back to shared namespace
         MockBlock(
-            "assert 'b' not in globals()",
+            "assert a == 500 and 'b' not in globals()",
             is_interactive=False,
             attributes={"shared": "true"},
         ),
     ]
     shared_globals = {}
-    run_blocks(blocks, globs=shared_globals, fail_fast=True)
-    assert shared_globals.get("a") == 500
-    assert "b" not in shared_globals
+    result = run_blocks(blocks, globs=shared_globals, fail_fast=True)
+    assert result.passed == 3
+    assert shared_globals == {}
 
 
 def test_interactive_failure_reporting():
@@ -257,6 +262,7 @@ def test_package_exports():
         "extract_blocks_file",
         "register_language_runner",
         "run_adoc",
+        "run_adoc_file",
         "run_blocks",
         "run_docstrings",
     }
@@ -291,3 +297,163 @@ def test_traceback_line_numbers_absolute_plain_block() -> None:
     message = stats.failures[0].message
     assert "<block_at_line_4>" in message
     assert "line 5, in <module>" in message
+
+
+def test_assert_false_with_prompt_in_string_not_interactive() -> None:
+    """Regression: '>>>' inside string literal must not trigger interactive mode."""
+    doc = '= t\n\n[source,python,test]\n----\nassert False, "a >>> b"\n----\n'
+    blocks = extract_blocks(doc)
+    assert len(blocks) == 1
+    assert blocks[0].is_interactive is False
+
+    stats = asciidoctest.run_adoc(doc)
+    assert stats.failed == 1
+    assert "AssertionError" in stats.failures[0].message
+
+    # Even if is_interactive=True is passed manually, runner falls back to exec
+    manual = [
+        MockBlock(
+            'assert False, "a >>> b"',
+            is_interactive=True,
+            attributes={"test": "true"},
+        )
+    ]
+    manual_stats = run_blocks(manual)
+    assert manual_stats.failed == 1
+
+
+def test_run_blocks_never_mutates_or_clears_caller_globs() -> None:
+    caller_globs = {"KEEP": 42}
+    blocks = [
+        MockBlock("x = 1", attributes={"shared": "true"}),
+        MockBlock("y = 2", attributes={"reset": "true", "shared": "true"}),
+    ]
+    result = run_blocks(blocks, globs=caller_globs, fail_fast=True)
+    assert result.passed == 2
+    assert caller_globs == {"KEEP": 42}
+
+
+def test_executable_block_attributes_are_frozen() -> None:
+    from types import MappingProxyType
+
+    raw = {"test": "true"}
+    block = ExecutableBlock(
+        language="python",
+        code="pass",
+        line=1,
+        attributes=raw,
+    )
+    raw["mutated"] = "yes"
+    assert isinstance(block.attributes, MappingProxyType)
+    assert "mutated" not in block.attributes
+    with pytest.raises(TypeError):
+        block.attributes["new"] = "nope"  # type: ignore[index]
+
+    default_block = ExecutableBlock(language="python", code="pass", line=1)
+    assert isinstance(default_block.attributes, MappingProxyType)
+    with pytest.raises(TypeError):
+        default_block.attributes["new"] = "nope"  # type: ignore[index]
+
+
+def test_language_runner_protocol_normalization_and_order() -> None:
+    import contextlib
+    from collections.abc import Iterator, Sequence
+
+    from asciidoctest.core import (
+        LANGUAGE_RUNNERS,
+        LanguageRunner,
+        TestSuiteResult,
+        register_language_runner,
+    )
+    from asciidoctest.runner import PythonRunner
+
+    assert isinstance(PythonRunner(), LanguageRunner)
+
+    execution_log: list[tuple[str, int]] = []
+    ctx_order: list[int] = []
+
+    @contextlib.contextmanager
+    def track_ctx(block: ExecutableBlock) -> Iterator[dict[str, object]]:
+        ctx_order.append(block.line)
+        yield {}
+
+    class RecordingRunner:
+        def run(
+            self,
+            blocks: Sequence[ExecutableBlock],
+            *,
+            globs=None,
+            fail_fast=False,
+            context_factory=None,
+        ) -> TestSuiteResult:
+            for b in blocks:
+                if context_factory is not None:
+                    with context_factory(b):
+                        pass
+                execution_log.append((b.language, b.line))
+            return TestSuiteResult(
+                total=len(blocks), passed=len(blocks), failed=0, failures=()
+            )
+
+    rec = RecordingRunner()
+    assert isinstance(rec, LanguageRunner)
+
+    # Register with uppercase + whitespace; verify normalized lookup and cleanup
+    register_language_runner("  SQL  ", rec)
+    try:
+        assert "sql" in LANGUAGE_RUNNERS
+        blocks = [
+            MockBlock("x = 1", line_number=1, attributes={"test": "true"}),
+            ExecutableBlock(language="SQL", code="SELECT 1", line=2),
+            MockBlock("y = 2", line_number=3, attributes={"test": "true"}),
+        ]
+        res = run_blocks(blocks, context_factory=track_ctx)
+        assert res.total == 3
+        assert res.passed == 3
+        assert execution_log == [("SQL", 2)]
+        assert ctx_order == [1, 2, 3]
+    finally:
+        LANGUAGE_RUNNERS.pop("sql", None)
+
+    # language_runners override merges over defaults without dropping "python"
+    override_log: list[str] = []
+
+    class CustomSqlRunner:
+        def run(
+            self,
+            blocks: Sequence[ExecutableBlock],
+            *,
+            globs=None,
+            fail_fast=False,
+            context_factory=None,
+        ) -> TestSuiteResult:
+            override_log.extend(b.code for b in blocks)
+            return TestSuiteResult(
+                total=len(blocks), passed=len(blocks), failed=0, failures=()
+            )
+
+    mixed_blocks = [
+        MockBlock("assert 1 == 1", line_number=1, attributes={"test": "true"}),
+        ExecutableBlock(language="sql", code="SELECT 42", line=2),
+        MockBlock("assert 2 == 2", line_number=3, attributes={"test": "true"}),
+    ]
+    res2 = run_blocks(mixed_blocks, language_runners={"SQL": CustomSqlRunner()})
+    assert res2.total == 3
+    assert res2.passed == 3
+    assert override_log == ["SELECT 42"]
+
+
+def test_extract_blocks_default_mode_explicit_and_none_unfiltered() -> None:
+    doc = textwrap.dedent("""\
+        [source,python]
+        ----
+        a = 1
+        ----
+
+        [source,python,test]
+        ----
+        b = 2
+        ----
+        """)
+    assert len(extract_blocks(doc)) == 1
+    assert len(extract_blocks(doc, mode=None)) == 2

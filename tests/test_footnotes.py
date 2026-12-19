@@ -33,7 +33,8 @@ def test_footnotes_parsing_and_execution():
     blocks = extract_blocks(content, mode="explicit")
     assert len(blocks) == 2
 
-    # Run the test blocks to confirm seamless sequential execution
+    # Run the test blocks to confirm seamless sequential execution without mutating caller globs
     shared_globals = {}
-    run_blocks(blocks, globs=shared_globals, fail_fast=True)
-    assert shared_globals.get("x") == "footnote tested"
+    result = run_blocks(blocks, globs=shared_globals, fail_fast=True)
+    assert result.passed == 2
+    assert shared_globals == {}

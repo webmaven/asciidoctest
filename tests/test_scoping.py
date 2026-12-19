@@ -4,6 +4,8 @@ from asciidoctest.core import ExecutableBlock
 from asciidoctest.parser import (
     block_get_shared_context,
     block_has_reset_marker,
+    block_has_shared_marker,
+    block_has_test_marker,
     extract_blocks,
 )
 from asciidoctest.runner import run_blocks
@@ -39,9 +41,9 @@ def test_explicit_reset_marker():
         ),
     ]
     shared_globals = {}
-    run_blocks(blocks, globs=shared_globals, fail_fast=True)
-    assert "a" not in shared_globals
-    assert shared_globals.get("b") == 20
+    result = run_blocks(blocks, globs=shared_globals, fail_fast=True)
+    assert result.passed == 4
+    assert shared_globals == {}
 
 
 def test_named_context_scopes():
@@ -161,15 +163,35 @@ def test_shared_none_uppercase_is_not_a_named_context():
     assert block_get_shared_context(b) is None
 
 
-def test_shared_none_does_not_pollute_named_context_namespace():
-    """A block with shared="none" should participate in the *default* shared namespace,
-    not create a separate 'none' context."""
+def test_shared_none_does_not_enable_shared_marker():
+    """Falsy marker attributes (False, 'false', '0', 'no', 'none') do not enable markers."""
+    for falsy in (False, "false", "FALSE", "0", "no", "none", "None"):
+        b_shared = MockBlock("pass", attributes={"shared": falsy})
+        b_test = MockBlock("pass", attributes={"test": falsy})
+        b_reset = MockBlock("pass", attributes={"reset": falsy})
+        assert block_has_shared_marker(b_shared) is False
+        assert block_get_shared_context(b_shared) is None
+        assert block_has_test_marker(b_test) is False
+        assert block_has_reset_marker(b_reset) is False
+
+    doc = textwrap.dedent("""\
+        [source,python,shared=false]
+        ----
+        assert False
+        ----
+
+        [source,python,test=false]
+        ----
+        assert False
+        ----
+        """)
+    assert extract_blocks(doc, mode="explicit") == []
+
     blocks = [
         MockBlock("x = 42", attributes={"shared": "true"}),
-        # shared="none" should fall through to default shared — NOT a named context
-        MockBlock("assert x == 42", attributes={"shared": "none"}),
+        MockBlock("assert 'x' not in globals()", attributes={"shared": "none"}),
     ]
     shared_globals: dict[str, object] = {}
-    run_blocks(blocks, globs=shared_globals, fail_fast=True)
-    # x should still be accessible from the default shared context
-    assert shared_globals.get("x") == 42
+    result = run_blocks(blocks, globs=shared_globals, fail_fast=True)
+    assert result.passed == 2
+    assert shared_globals == {}

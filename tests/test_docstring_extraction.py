@@ -581,3 +581,23 @@ def test_extract_and_run_docstring_tests_multiline_attribute_continuation():
     assert results.total == 1
     assert results.passed == 1
     assert results.failed == 0
+
+
+def test_run_docstrings_skips_import_when_no_executable_blocks(
+    tmp_path: pathlib.Path,
+):
+    py_file = tmp_path / "no_tests_side_effect.py"
+    py_file.write_text(
+        textwrap.dedent('''\
+        """Plain module documentation without executable blocks."""
+
+        def helper():
+            """Just text, no code blocks."""
+            pass
+
+        raise RuntimeError("Should not be imported when no executable blocks exist")
+    '''),
+        encoding="utf-8",
+    )
+    results = run_docstrings(py_file, mode="explicit")
+    assert results == TestSuiteResult(total=0, passed=0, failed=0, failures=())

@@ -72,7 +72,7 @@ def test_pytest_addoption_with_dummy_parser() -> None:
             call(
                 "--asciidoctest-mode",
                 action="store",
-                default="explicit",
+                default=None,
                 choices=["explicit", "eager"],
                 help="asciidoctest target selection mode: 'explicit' or 'eager'",
             ),

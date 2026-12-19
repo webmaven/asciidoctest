@@ -349,3 +349,9 @@ class TestUnittestIntegration(unittest.TestCase):
 
         # Reload module during test execution to ensure definition lines are traced by coverage
         importlib.reload(asciidoctest.unittest_integration)
+
+    def test_doc_test_suite_invalid_mode_raises_value_error(self):
+        mod = types.ModuleType("invalid_mode_mod")
+        mod.__doc__ = "Some docstring"
+        with self.assertRaises(ValueError):
+            DocTestSuite(mod, mode="invalid")  # type: ignore[arg-type]

@@ -12,6 +12,7 @@ from asciidoctest import (
     TestFailureDetail,
     TestSuiteResult,
     run_adoc,
+    run_adoc_file,
     run_docstrings,
 )
 
@@ -194,7 +195,7 @@ def test_version_exported() -> None:
 
 
 # ---------------------------------------------------------------------------
-# run_adoc: .adoc file, raw string, is_path, directory
+# run_adoc & run_adoc_file: .adoc file, raw string, directory
 # ---------------------------------------------------------------------------
 
 
@@ -204,7 +205,7 @@ def test_run_adoc_from_adoc_file(tmp_path: pathlib.Path) -> None:
         "= Doc\n\n[source,python,test]\n----\nassert 1 == 1\n----\n",
         encoding="utf-8",
     )
-    result = run_adoc(adoc)
+    result = run_adoc_file(adoc)
     assert result.total == 1
     assert result.passed == 1
     assert result.failed == 0
@@ -218,7 +219,7 @@ def test_run_adoc_globs(tmp_path: pathlib.Path) -> None:
         encoding="utf-8",
     )
     seed = {"ENGINE": "test"}
-    result = run_adoc(adoc, globs=seed)
+    result = run_adoc_file(adoc, globs=seed)
     assert result.passed == 1
     assert seed == {"ENGINE": "test"}
 
@@ -242,7 +243,7 @@ def test_run_adoc_fail_fast_false(tmp_path: pathlib.Path) -> None:
         """),
         encoding="utf-8",
     )
-    result = run_adoc(adoc, fail_fast=False)
+    result = run_adoc_file(adoc, fail_fast=False)
     assert result.failed == 2
     assert result.total == 2
     assert result.ok is False
@@ -256,30 +257,30 @@ def test_run_adoc_fail_fast_true_raises(tmp_path: pathlib.Path) -> None:
         encoding="utf-8",
     )
     with pytest.raises(AsciiDocTestFailure):
-        run_adoc(adoc, fail_fast=True)
+        run_adoc_file(adoc, fail_fast=True)
 
 
 def test_run_adoc_from_adoc_string_content() -> None:
-    """run_adoc treats a non-existent string as raw AsciiDoc content."""
+    """run_adoc parses raw AsciiDoc content strings only."""
     raw = "= D\n\n[source,python,test]\n----\nassert 2 + 2 == 4\n----\n"
     result = run_adoc(raw)
     assert result.passed == 1
 
 
-def test_run_adoc_is_path_options(tmp_path: pathlib.Path) -> None:
+def test_run_adoc_and_run_adoc_file_path_handling(tmp_path: pathlib.Path) -> None:
     missing = tmp_path / "missing.adoc"
     with pytest.raises(FileNotFoundError):
-        run_adoc(missing)
+        run_adoc_file(missing)
     with pytest.raises(FileNotFoundError):
-        run_adoc(str(missing), is_path=True)
+        run_adoc_file(str(missing))
 
-    # is_path=False skips filesystem checks even if a matching file exists
+    # run_adoc never sniffs filesystem paths even if a matching file exists
     existing = tmp_path / "literal.adoc"
     existing.write_text(
         "= D\n\n[source,python,test]\n----\nassert 1 == 2\n----\n",
         encoding="utf-8",
     )
-    res_literal = run_adoc(str(existing), is_path=False)
+    res_literal = run_adoc(str(existing))
     assert res_literal.total == 0
     assert res_literal.ok is True
 
@@ -290,9 +291,26 @@ def test_run_adoc_dir_discovers_adoc_files(tmp_path: pathlib.Path) -> None:
         "= Doc\n\n[source,python,test]\n----\nassert 1 == 1\n----\n",
         encoding="utf-8",
     )
-    result = run_adoc(tmp_path)
+    result = run_adoc_file(tmp_path)
     assert result.total == 1
     assert result.passed == 1
+
+
+def test_run_adoc_file_dir_failure_populates_source(tmp_path: pathlib.Path) -> None:
+    failing = tmp_path / "bad.adoc"
+    failing.write_text(
+        "= Doc\n\n[source,python,test]\n----\nassert 1 == 2\n----\n",
+        encoding="utf-8",
+    )
+    result = run_adoc_file(tmp_path, fail_fast=False)
+    assert result.failed == 1
+    assert len(result.failures) == 1
+    assert result.failures[0].source == str(failing)
+
+
+def test_result_dataclasses_have_pytest_collection_disabled() -> None:
+    assert TestFailureDetail.__test__ is False
+    assert TestSuiteResult.__test__ is False
 
 
 def test_run_adoc_multiline_string_no_os_error() -> None:
@@ -312,6 +330,7 @@ def test_init_exports() -> None:
 
     assert hasattr(asciidoctest, "__version__")
     assert hasattr(asciidoctest, "run_adoc")
+    assert hasattr(asciidoctest, "run_adoc_file")
     assert hasattr(asciidoctest, "run_docstrings")
     assert hasattr(asciidoctest, "run_blocks")
     assert hasattr(asciidoctest, "extract_blocks")

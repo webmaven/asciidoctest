@@ -186,3 +186,21 @@ def test_pytest_runs_without_config_warnings(pytester):
     pytester.makefile(".adoc", sample=adoc_content)
     result = pytester.runpytest("-W", "error::pytest.PytestConfigWarning")
     result.assert_outcomes(passed=1, failed=0)
+
+
+def test_adoc_collection_eager_mode_via_ini(pytester):
+    pytester.makeini("""\
+        [pytest]
+        asciidoctest_mode = eager
+        """)
+    adoc_content = textwrap.dedent("""\
+        = Sample Adoc
+
+        [source,python]
+        ----
+        assert 1 == 2
+        ----
+        """)
+    pytester.makefile(".adoc", sample=adoc_content)
+    result = pytester.runpytest("-v")
+    result.assert_outcomes(passed=0, failed=1, skipped=0)
