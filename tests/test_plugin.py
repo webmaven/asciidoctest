@@ -143,7 +143,7 @@ def test_python_docstring_collection_with_whitespace_spacing(pytester):
     result.assert_outcomes(passed=1, failed=0)
 
 
-def test_item_fixtureinfo_initialized(pytester):
+def test_items_collect_without_private_fixture_mutations(pytester):
     adoc_content = textwrap.dedent("""\
         = Sample Adoc
         [source,python,test]
@@ -166,13 +166,11 @@ def test_item_fixtureinfo_initialized(pytester):
             pass
         """
     )
-    items, hook_recorder = pytester.inline_genitems()
+    items, _ = pytester.inline_genitems()
     assert len(items) == 2
     for item in items:
-        assert hasattr(item, "_fixtureinfo")
-        assert item._fixtureinfo is not None
-        assert hasattr(item._fixtureinfo, "argnames")
-        assert isinstance(item._fixtureinfo.argnames, tuple)
+        assert "_fixtureinfo" not in item.__dict__
+        assert item._fixtureinfo.argnames == ()
 
 
 def test_pytest_runs_without_config_warnings(pytester):

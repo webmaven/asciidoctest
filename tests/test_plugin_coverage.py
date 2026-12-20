@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import pytest
-from _pytest._code.code import ExceptionInfo
+from pytest import ExceptionInfo
 
 from asciidoctest.core import ExecutableBlock
 from asciidoctest.pytest_plugin import (
@@ -356,9 +356,11 @@ def test_asciidoc_file_collect_parse_failure(
     collector = AsciiDocFile.from_parent(request.session, path=adoc)
     collector.config = _create_mock_config()
 
+    from asciidoctrine import AsciiDocSyntaxError
+
     with patch(
         "asciidoctest.pytest_plugin.extract_blocks",
-        side_effect=RuntimeError("Corrupt structure"),
+        side_effect=AsciiDocSyntaxError("Corrupt structure"),
     ):
         with pytest.raises(
             ValueError, match="Failed to parse AsciiDoc file.*Corrupt structure"
@@ -464,10 +466,10 @@ def test_asciidoc_file_collect_split_sections_sanitization(
 # ============================================================================
 
 
-def test_asciidoc_item_init_and_fixtureinfo(
+def test_asciidoc_item_init(
     tmp_path: pathlib.Path, request: pytest.FixtureRequest
 ) -> None:
-    """AsciiDocItem correctly sets _fixtureinfo when session has fixturemanager."""
+    """AsciiDocItem stores blocks without mutating private _fixtureinfo."""
     adoc = tmp_path / "doc.adoc"
     adoc.write_text("= Doc\n", encoding="utf-8")
     parent_file = AsciiDocFile.from_parent(request.session, path=adoc)
@@ -478,20 +480,9 @@ def test_asciidoc_item_init_and_fixtureinfo(
         attributes={"test": True},
     )
     item = AsciiDocItem.from_parent(parent_file, name="asciidoctest", blocks=[block])
-    assert item._fixtureinfo is not None
-
-    # Test the no-_fixturemanager branch by temporarily removing the attribute
-    session = request.session
-    original_fm = session._fixturemanager
-    try:
-        # delattr triggers getattr returning None in __init__
-        del session._fixturemanager
-        item_no_fm = AsciiDocItem.from_parent(
-            parent_file, name="asciidoctest_no_fm", blocks=[block]
-        )
-        assert item_no_fm._fixtureinfo is None
-    finally:
-        session._fixturemanager = original_fm
+    assert item.blocks == [block]
+    assert "_fixtureinfo" not in item.__dict__
+    assert item._fixtureinfo.argnames == ()
 
 
 def test_asciidoc_item_runtest_success(
@@ -709,9 +700,11 @@ def test_python_docstring_file_collect_extract_docstring_exception(
     collector = PythonDocstringFile.from_parent(request.session, path=py_file)
     collector.config = _create_mock_config()
 
+    from asciidoctrine import AsciiDocSyntaxError
+
     with patch(
         "asciidoctest.pytest_plugin.extract_docstring_tests",
-        side_effect=ValueError("Docstring parse error"),
+        side_effect=AsciiDocSyntaxError("Docstring parse error"),
     ):
         items = list(collector.collect())
         assert items == []
@@ -754,10 +747,10 @@ def test_python_docstring_file_collect_mode_resolution(
 # ============================================================================
 
 
-def test_docstring_test_item_init_and_fixtureinfo(
+def test_docstring_test_item_init(
     tmp_path: pathlib.Path, request: pytest.FixtureRequest
 ) -> None:
-    """DocstringTestItem initializes lineno, blocks, and _fixtureinfo."""
+    """DocstringTestItem initializes lineno and blocks without mutating _fixtureinfo."""
     py_file = tmp_path / "mod.py"
     py_file.write_text("# empty\n", encoding="utf-8")
     parent_file = PythonDocstringFile.from_parent(request.session, path=py_file)
@@ -773,19 +766,8 @@ def test_docstring_test_item_init_and_fixtureinfo(
     )
     assert item.lineno == 10
     assert item.blocks == [block]
-    assert item._fixtureinfo is not None
-
-    # Test the no-_fixturemanager branch by temporarily removing the attribute
-    session = request.session
-    original_fm = session._fixturemanager
-    try:
-        del session._fixturemanager
-        item_no_fm = DocstringTestItem.from_parent(
-            parent_file, name="myfunc_docstring_no_fm", lineno=10, blocks=[block]
-        )
-        assert item_no_fm._fixtureinfo is None
-    finally:
-        session._fixturemanager = original_fm
+    assert "_fixtureinfo" not in item.__dict__
+    assert item._fixtureinfo.argnames == ()
 
 
 def test_docstring_test_item_runtest_success(
@@ -929,3 +911,80 @@ def test_docstring_test_item_reportinfo(
     assert path == py_file
     assert lineno == 42
     assert name == "Python Docstring: my_func_docstring"
+
+
+def test_python_docstring_file_executes_module_once_across_items(
+    tmp_path: pathlib.Path, request: pytest.FixtureRequest
+) -> None:
+    """Multiple DocstringTestItems in one file execute top-level module code only once."""
+    import sys
+
+    py_file = tmp_path / "counter_mod.py"
+    py_file.write_text(
+        textwrap.dedent("""\
+        LOAD_COUNT = 0
+        LOAD_COUNT += 1
+
+        def f1():
+            '''
+            [source,python,test]
+            ----
+            assert LOAD_COUNT == 1
+            ----
+            '''
+            return 1
+
+        def f2():
+            '''
+            [source,python,test]
+            ----
+            assert LOAD_COUNT == 1
+            ----
+            '''
+            return 2
+        """),
+        encoding="utf-8",
+    )
+    parent_file = PythonDocstringFile.from_parent(request.session, path=py_file)
+    parent_file.config = _create_mock_config()
+
+    items = list(parent_file.collect())
+    assert len(items) == 2
+
+    mod_obj = None
+    try:
+        for item in items:
+            assert isinstance(item, DocstringTestItem)
+            item.runtest()
+            if mod_obj is None:
+                mod_obj = parent_file.get_module()
+            else:
+                assert parent_file.get_module() is mod_obj
+        assert mod_obj is not None
+        assert mod_obj.__name__ in sys.modules
+        assert mod_obj.LOAD_COUNT == 1
+    finally:
+        if mod_obj is not None:
+            sys.modules.pop(mod_obj.__name__, None)
+
+
+def test_invalid_asciidoctest_mode_ini_raises_value_error(
+    tmp_path: pathlib.Path, request: pytest.FixtureRequest
+) -> None:
+    """Invalid asciidoctest_mode ini values fail loudly instead of defaulting to explicit."""
+    adoc = tmp_path / "sample.adoc"
+    adoc.write_text("= Doc\n", encoding="utf-8")
+    collector = AsciiDocFile.from_parent(request.session, path=adoc)
+    collector.config = _create_mock_config(ini_mode="bogus")
+
+    with pytest.raises(ValueError, match="Invalid asciidoctest_mode: 'bogus'"):
+        list(collector.collect())
+
+
+def test_extract_docstring_tests_does_not_swallow_unexpected_errors() -> None:
+    """Unexpected internal errors in asciidocstring.parse propagate instead of returning []."""
+    from asciidoctest.parser import extract_docstring_tests
+
+    with patch("asciidocstring.parse", side_effect=RuntimeError("boom")):
+        with pytest.raises(RuntimeError, match="boom"):
+            extract_docstring_tests("[source,python,test]\n----\nassert True\n----\n")

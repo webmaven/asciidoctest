@@ -1,10 +1,12 @@
 import pathlib
 import re
+import types
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
-from _pytest._code.code import ExceptionInfo, TerminalRepr
+from asciidoctrine import AsciiDocError
 
 from asciidoctest.core import MARKER_REGEX, ExecutableBlock, ExecutionMode
 from asciidoctest.parser import (
@@ -13,6 +15,32 @@ from asciidoctest.parser import (
     find_docstrings_in_py_file,
 )
 from asciidoctest.runner import AsciiDocTestFailure, run_blocks
+
+
+@dataclass(frozen=True, slots=True)
+class _EmptyFixtureInfo:
+    """Minimal read-only stub for third-party plugins (e.g. pytest-pyodide) that inspect ``item._fixtureinfo.argnames``."""
+
+    argnames: tuple[str, ...] = ()
+    names_closure: tuple[str, ...] = ()
+    name2fixturedefs: dict[str, Any] = field(default_factory=dict)
+
+
+_EMPTY_FIXTUREINFO = _EmptyFixtureInfo()
+
+
+def _resolve_mode(config: pytest.Config) -> ExecutionMode:
+    """Resolve and strictly validate ``asciidoctest`` execution mode."""
+    mode_raw = (
+        config.getoption("--asciidoctest-mode")
+        or config.getini("asciidoctest_mode")
+        or "explicit"
+    )
+    if mode_raw == "eager":
+        return "eager"
+    if mode_raw == "explicit":
+        return "explicit"
+    raise ValueError(f"Invalid asciidoctest_mode: {mode_raw!r}")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -65,13 +93,7 @@ class AsciiDocFile(pytest.File):
     """Custom collector for standalone .adoc files."""
 
     def collect(self) -> Iterable[pytest.Item | pytest.Collector]:
-        # Retrieve the mode option, default to 'explicit'
-        mode_raw = (
-            self.config.getoption("--asciidoctest-mode")
-            or self.config.getini("asciidoctest_mode")
-            or "explicit"
-        )
-        mode: ExecutionMode = "eager" if mode_raw == "eager" else "explicit"
+        mode = _resolve_mode(self.config)
         content = self.path.read_text("utf-8")
 
         try:
@@ -94,25 +116,20 @@ class AsciiDocFile(pytest.File):
                     yield AsciiDocItem.from_parent(
                         self, name="asciidoctest", blocks=blocks
                     )
-        except ImportError:
-            raise
-        except Exception as e:
+        except (AsciiDocError, OSError, UnicodeDecodeError) as e:
             raise ValueError(f"Failed to parse AsciiDoc file {self.path}: {e}") from e
 
 
 class AsciiDocItem(pytest.Item):
     """Test execution item for standalone AsciiDoc files."""
 
+    _fixtureinfo = _EMPTY_FIXTUREINFO
+
     def __init__(
         self, name: str, parent: pytest.Collector, blocks: list[ExecutableBlock]
     ) -> None:
         super().__init__(name, parent)
         self.blocks = blocks
-        self._fixtureinfo = getattr(self.session, "_fixturemanager", None)
-        if self._fixtureinfo is not None:
-            self._fixtureinfo = self.session._fixturemanager.getfixtureinfo(
-                node=self, func=None, cls=None
-            )
 
     def runtest(self) -> None:
         shared_globals: dict[str, Any] = {}
@@ -120,9 +137,9 @@ class AsciiDocItem(pytest.Item):
 
     def repr_failure(
         self,
-        excinfo: ExceptionInfo[BaseException],
+        excinfo: pytest.ExceptionInfo[BaseException],
         style: Any = None,
-    ) -> str | TerminalRepr:
+    ) -> Any:
         if isinstance(excinfo.value, AsciiDocTestFailure):
             return str(excinfo.value)
         return super().repr_failure(excinfo, style=style)
@@ -135,18 +152,24 @@ class AsciiDocItem(pytest.Item):
 class PythonDocstringFile(pytest.File):
     """Custom collector for Python files with AsciiDoc-formatted docstrings."""
 
+    def get_module(self) -> types.ModuleType:
+        """Load and cache this Python file's module once across all its docstring items."""
+        cached: types.ModuleType | None = getattr(self, "_loaded_module", None)
+        if cached is not None:
+            return cached
+
+        from asciidoctest.core import load_module_from_path
+
+        module = load_module_from_path(self.path, keep_in_sys_modules=True)
+        self._loaded_module = module
+        return module
+
     def collect(self) -> Iterable[pytest.Item | pytest.Collector]:
+        mode = _resolve_mode(self.config)
         try:
             docstrings = find_docstrings_in_py_file(self.path)
-        except Exception:
+        except (SyntaxError, OSError, UnicodeDecodeError):
             return
-
-        mode_raw = (
-            self.config.getoption("--asciidoctest-mode")
-            or self.config.getini("asciidoctest_mode")
-            or "explicit"
-        )
-        mode: ExecutionMode = "eager" if mode_raw == "eager" else "explicit"
 
         for name, lineno, docstring in docstrings:
             try:
@@ -155,12 +178,14 @@ class PythonDocstringFile(pytest.File):
                     yield DocstringTestItem.from_parent(
                         self, name=f"{name}_docstring", lineno=lineno, blocks=tests
                     )
-            except Exception:
+            except AsciiDocError:
                 pass
 
 
 class DocstringTestItem(pytest.Item):
     """Test execution item for Python docstring test blocks."""
+
+    _fixtureinfo = _EMPTY_FIXTUREINFO
 
     def __init__(
         self,
@@ -172,17 +197,16 @@ class DocstringTestItem(pytest.Item):
         super().__init__(name, parent)
         self.lineno = lineno
         self.blocks = blocks
-        self._fixtureinfo = getattr(self.session, "_fixturemanager", None)
-        if self._fixtureinfo is not None:
-            self._fixtureinfo = self.session._fixturemanager.getfixtureinfo(
-                node=self, func=None, cls=None
-            )
 
     def runtest(self) -> None:
-        from asciidoctest.core import load_module_from_path
-
         try:
-            module = load_module_from_path(self.path)
+            parent = getattr(self, "parent", None)
+            if isinstance(parent, PythonDocstringFile):
+                module = parent.get_module()
+            else:
+                from asciidoctest.core import load_module_from_path
+
+                module = load_module_from_path(self.path)
         except ImportError:
             raise
         except Exception as e:
@@ -194,9 +218,9 @@ class DocstringTestItem(pytest.Item):
 
     def repr_failure(
         self,
-        excinfo: ExceptionInfo[BaseException],
+        excinfo: pytest.ExceptionInfo[BaseException],
         style: Any = None,
-    ) -> str | TerminalRepr:
+    ) -> Any:
         if isinstance(excinfo.value, AsciiDocTestFailure):
             return str(excinfo.value)
         return super().repr_failure(excinfo, style=style)

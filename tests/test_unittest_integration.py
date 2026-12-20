@@ -331,11 +331,13 @@ class TestUnittestIntegration(unittest.TestCase):
         sys.modules[module_name] = mod
 
         try:
+            from asciidoctrine import AsciiDocSyntaxError
+
             with patch(
                 "asciidoctest.unittest_integration.extract_docstring_tests",
-                side_effect=RuntimeError("Parsing error simulation"),
+                side_effect=AsciiDocSyntaxError("Parsing error simulation"),
             ):
-                # Should catch RuntimeError and pass gracefully without raising
+                # Should catch AsciiDocError and skip cleanly without raising
                 suite = DocTestSuite(mod)
                 self.assertIsInstance(suite, unittest.TestSuite)
                 self.assertEqual(suite.countTestCases(), 0)

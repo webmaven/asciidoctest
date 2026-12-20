@@ -28,6 +28,9 @@ This document lists notable changes and releases for `asciidoctest`.
 * Rejected falsy marker attribute values (`False`, `"false"`, `"0"`, `"no"`, `"none"`) in `_has_marker_or_attr` and `block_get_shared_context` so `[source,python,shared=false]` and `test=false` do not enable markers.
 * Fixed `--asciidoctest-mode` CLI option default (`None`) in `pytest_plugin.py` so `asciidoctest_mode` in `pyproject.toml`/`pytest.ini` is respected, and reused `MARKER_REGEX` from `core.py` for `.py` discovery.
 * Skipped importing `.py` files in `run_docstrings()` unless their docstrings actually contain executable blocks.
+* Replaced private `_pytest._code.code` imports with public `pytest.ExceptionInfo` and removed unused `_fixturemanager` / `_fixtureinfo` mutations on `AsciiDocItem` and `DocstringTestItem`.
+* Cached loaded modules once per `PythonDocstringFile` via `load_module_from_path(..., keep_in_sys_modules=True)` so multi-docstring `.py` files execute top-level module code once per test run while still passing a fresh `dict(module.__dict__)` per item.
+* Narrowed broad `except Exception:` handlers in `parser.py`, `pytest_plugin.py`, and `unittest_integration.py` to `(AsciiDocError, SyntaxError, OSError, UnicodeDecodeError)` and enforced strict `("explicit", "eager")` validation on `asciidoctest_mode`.
 
 === Removed
 

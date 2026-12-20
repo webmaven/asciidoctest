@@ -105,6 +105,8 @@ def DocTestSuite(
     suite = unittest.TestSuite()
 
     for name, docstring in iter_module_docstrings(mod):
+        from asciidoctrine import AsciiDocError
+
         try:
             tests = extract_docstring_tests(docstring, mode=mode)
             if tests:
@@ -115,9 +117,9 @@ def DocTestSuite(
                     description=f"Docstring tests for {name}",
                 )
                 suite.addTest(test_case)
+        except AsciiDocError:
+            pass
         except ValueError:
             raise
-        except Exception:
-            pass
 
     return suite

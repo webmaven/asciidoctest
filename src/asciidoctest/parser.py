@@ -139,10 +139,11 @@ def extract_docstring_tests(
         return []
 
     import asciidocstring
+    from asciidoctrine import AsciiDocError
 
     try:
         doc_doc = asciidocstring.parse(docstring)
-    except Exception:
+    except AsciiDocError:
         return []
 
     all_blocks = _extract_blocks_from_ast(doc_doc.ast)

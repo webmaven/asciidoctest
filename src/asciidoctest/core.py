@@ -213,8 +213,18 @@ def _extract_all_blocks(
 _MISSING = object()
 
 
-def load_module_from_path(path: str | os.PathLike[str]) -> types.ModuleType:
-    """Load a Python module from *path*, supporting nested packages and relative imports."""
+def load_module_from_path(
+    path: str | os.PathLike[str],
+    *,
+    keep_in_sys_modules: bool = False,
+) -> types.ModuleType:
+    """Load a Python module from *path*, supporting nested packages and relative imports.
+
+    When *keep_in_sys_modules* is ``True``, the loaded module remains registered
+    in ``sys.modules`` (for callers that reuse the module across multiple docstring
+    items whose functions reference module globals/classes); ``sys.path`` is always
+    restored.
+    """
     resolved_path = Path(path).resolve()
 
     pkg_parts: list[str] = []
@@ -278,14 +288,22 @@ def load_module_from_path(path: str | os.PathLike[str]) -> types.ModuleType:
         sys.path.insert(0, str(current))
         try:
             spec.loader.exec_module(module)
-        finally:
-            if sys.path and sys.path[0] == str(current):
-                sys.path.pop(0)
+        except BaseException:
             for name, prev in saved_modules.items():
                 if prev is _MISSING:
                     sys.modules.pop(name, None)
                 else:
                     sys.modules[name] = prev
+            raise
+        finally:
+            if sys.path and sys.path[0] == str(current):
+                sys.path.pop(0)
+            if not keep_in_sys_modules:
+                for name, prev in saved_modules.items():
+                    if prev is _MISSING:
+                        sys.modules.pop(name, None)
+                    else:
+                        sys.modules[name] = prev
 
     return module
 
