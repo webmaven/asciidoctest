@@ -158,7 +158,7 @@ class PythonDocstringFile(pytest.File):
         if cached is not None:
             return cached
 
-        from asciidoctest.core import load_module_from_path
+        from asciidoctest.module_loader import load_module_from_path
 
         module = load_module_from_path(self.path, keep_in_sys_modules=True)
         self._loaded_module = module
@@ -204,7 +204,7 @@ class DocstringTestItem(pytest.Item):
             if isinstance(parent, PythonDocstringFile):
                 module = parent.get_module()
             else:
-                from asciidoctest.core import load_module_from_path
+                from asciidoctest.module_loader import load_module_from_path
 
                 module = load_module_from_path(self.path)
         except ImportError:

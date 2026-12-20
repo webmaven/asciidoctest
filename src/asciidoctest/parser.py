@@ -4,12 +4,98 @@ import pathlib
 import re
 from typing import Any, Literal
 
+from asciidoctrine import might_contain_listings, parse_ast
+from asciidoctrine.nodes import Listing, Section
+
 from asciidoctest.core import (
+    INTERACTIVE_PROMPT_REGEX,
     MARKER_REGEX,
     ExecutableBlock,
     ExecutionMode,
-    _extract_all_blocks,
 )
+
+
+def _listing_to_executable_block(
+    node: Listing,
+    *,
+    section_title: str = "Document",
+    section_id: int = 0,
+) -> ExecutableBlock:
+    """Convert an ``asciidoctrine.nodes.Listing`` AST node to an ``ExecutableBlock``."""
+    markers = tuple(node.markers)
+    language = (node.language or "").strip().lower()
+    if not language:
+        language = "python"
+        for marker in markers:
+            if marker.lower() in ("sh", "bash"):
+                language = marker.lower()
+                break
+
+    code = node.stripped_code or node.plain_text
+    is_interactive = bool(INTERACTIVE_PROMPT_REGEX.search(code))
+
+    return ExecutableBlock(
+        language=language,
+        code=code,
+        line=node.code_line,
+        is_interactive=is_interactive,
+        markers=markers,
+        roles=tuple(node.roles),
+        attributes=dict(node.attributes),
+        section_title=section_title,
+        section_id=section_id,
+    )
+
+
+def _extract_blocks_from_ast(ast_doc: Any) -> list[ExecutableBlock]:
+    """Walk an AsciiDoc AST and extract ``ExecutableBlock`` items with section metadata."""
+    blocks: list[ExecutableBlock] = []
+    current_section_title = "Document"
+    current_section_id = 0
+    section_counter = 0
+
+    for node in ast_doc.walk():
+        if isinstance(node, Section):
+            if node.level <= 1:
+                section_counter += 1
+                current_section_id = section_counter
+                current_section_title = node.title_text or f"section_{section_counter}"
+
+        if isinstance(node, Listing):
+            blocks.append(
+                _listing_to_executable_block(
+                    node,
+                    section_title=current_section_title,
+                    section_id=current_section_id,
+                )
+            )
+
+    return blocks
+
+
+def _extract_all_blocks(
+    content: str,
+    *,
+    fast_check: bool = True,
+    preprocess_directives: bool = False,
+    base_dir: str | os.PathLike[str] | None = None,
+) -> list[ExecutableBlock]:
+    """Parse AsciiDoc text and extract all ``ExecutableBlock`` items."""
+    if (
+        fast_check
+        and not (preprocess_directives and "include::" in content)
+        and not might_contain_listings(content)
+    ):
+        return []
+
+    resolved_base_dir = os.fspath(base_dir) if base_dir is not None else None
+    ast_doc = parse_ast(
+        content,
+        preprocess_directives=preprocess_directives,
+        base_dir=resolved_base_dir,
+    )
+    return _extract_blocks_from_ast(ast_doc)
+
 
 _FALSY_ATTR_VALUES = frozenset({"false", "0", "no", "none", ""})
 _NAMED_CONTEXT_EXCLUDED = _FALSY_ATTR_VALUES | frozenset({"true", "1", "yes", "reset"})

@@ -8,6 +8,8 @@ from typing import Any
 from asciidoctest.core import (
     ExecutableBlock,
     ExecutionMode,
+)
+from asciidoctest.module_loader import (
     iter_module_docstrings,
     resolve_module,
 )

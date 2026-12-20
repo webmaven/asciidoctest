@@ -6,16 +6,17 @@ from asciidoctest.core import (
     TestSuiteResult,
     register_language_runner,
 )
-from asciidoctest.docstring_extractor import (
-    run_adoc,
-    run_adoc_file,
-    run_docstrings,
-)
 from asciidoctest.parser import (
     extract_blocks,
     extract_blocks_file,
 )
-from asciidoctest.runner import AsciiDocTestFailure, run_blocks
+from asciidoctest.runner import (
+    AsciiDocTestFailure,
+    run_adoc,
+    run_adoc_file,
+    run_blocks,
+    run_docstrings,
+)
 from asciidoctest.unittest_integration import DocFileSuite, DocTestSuite
 
 __version__ = "0.3.0a1"

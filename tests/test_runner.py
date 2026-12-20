@@ -198,7 +198,9 @@ def test_non_interactive_failure_reporting():
 def test_parse_invalid_asciidoc_error():
     from unittest.mock import patch
 
-    with patch("asciidoctest.core.parse_ast", side_effect=Exception("Lark Exception")):
+    with patch(
+        "asciidoctest.parser.parse_ast", side_effect=Exception("Lark Exception")
+    ):
         with pytest.raises(Exception) as exc_info:
             extract_blocks("[source,python,test]\n----\nx = 1\n----\n", mode="explicit")
     assert "Lark Exception" in str(exc_info.value)
