@@ -9,7 +9,6 @@ from asciidoctest.core import (
     ExecutableBlock,
     ExecutionMode,
     _extract_all_blocks,
-    _extract_blocks_from_ast,
 )
 
 _FALSY_ATTR_VALUES = frozenset({"false", "0", "no", "none", ""})
@@ -134,11 +133,36 @@ _FOREIGN_EXAMPLE_RE = re.compile(
 )
 
 
+def _example_to_executable_block(ex: Any) -> ExecutableBlock:
+    """Convert an ``asciidocstring.DocstringExample`` to an ``ExecutableBlock``."""
+    markers = tuple(ex.markers)
+    language = (ex.language or "").strip().lower()
+    if not language:
+        language = "python"
+        for marker in markers:
+            if marker.lower() in ("sh", "bash"):
+                language = marker.lower()
+                break
+
+    return ExecutableBlock(
+        language=language,
+        code=ex.code,
+        line=ex.line,
+        is_interactive=bool(ex.is_interactive),
+        markers=markers,
+        roles=tuple(ex.roles),
+        attributes=dict(ex.attributes),
+        section_title=ex.section_title,
+        section_id=ex.section_id,
+    )
+
+
 def extract_docstring_tests(
     docstring: str,
     *,
     mode: ExecutionMode | None = "explicit",
     fast_check: bool = True,
+    style: Literal["asciidoc", "auto", "google", "numpy", "sphinx"] | None = None,
 ) -> list[ExecutableBlock]:
     """Extract :class:`ExecutableBlock` items from a Python docstring."""
     has_adoc_marker = bool(MARKER_REGEX.search(docstring))
@@ -154,15 +178,17 @@ def extract_docstring_tests(
     import asciidocstring
     from asciidoctrine import AsciiDocError
 
-    style: Literal["asciidoc", "auto"] = (
-        "auto" if (not has_adoc_marker and has_foreign_marker) else "asciidoc"
+    resolved_style: Literal["asciidoc", "auto", "google", "numpy", "sphinx"] = (
+        style
+        if style is not None
+        else ("auto" if (not has_adoc_marker and has_foreign_marker) else "asciidoc")
     )
     try:
-        doc_doc = asciidocstring.parse(docstring, style=style)
+        doc_doc = asciidocstring.parse(docstring, style=resolved_style)
     except AsciiDocError:
         return []
 
-    all_blocks = _extract_blocks_from_ast(doc_doc.ast)
+    all_blocks = [_example_to_executable_block(ex) for ex in doc_doc.examples]
     return _select_blocks_by_mode(all_blocks, mode)
 
 

@@ -422,7 +422,9 @@ def test_run_blocks_unregistered_language_and_custom_runner_failures() -> None:
 
 
 def test_extract_docstring_tests_eager_handles_google_examples() -> None:
-    """mode='eager' bypasses MARKER_REGEX and extracts non->>> Google Examples blocks."""
+    """mode='eager' extracts Google Examples directly from DocstringExample without Lark."""
+    from unittest.mock import patch
+
     from asciidoctest.parser import extract_docstring_tests
 
     doc = (
@@ -433,7 +435,11 @@ def test_extract_docstring_tests_eager_handles_google_examples() -> None:
         "    assert x == 2\n"
         "    ```\n"
     )
-    blocks = extract_docstring_tests(doc, mode="eager")
+    with patch(
+        "asciidoctrine.lark_parser._get_document_parser",
+        side_effect=AssertionError("Lark should not be called"),
+    ):
+        blocks = extract_docstring_tests(doc, mode="eager")
     assert len(blocks) == 1
     assert blocks[0].language == "python"
-    assert "assert x == 2" in blocks[0].code
+    assert blocks[0].code == "x = 1 + 1\nassert x == 2"
