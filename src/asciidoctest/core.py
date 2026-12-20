@@ -14,7 +14,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
 
-from asciidoctrine import parse_ast
+from asciidoctrine import might_contain_listings, parse_ast
 from asciidoctrine.nodes import Listing, Section
 
 ExecutionMode = Literal["explicit", "eager"]
@@ -197,7 +197,7 @@ def _extract_all_blocks(
     if (
         fast_check
         and not (preprocess_directives and "include::" in content)
-        and not MARKER_REGEX.search(content)
+        and not might_contain_listings(content)
     ):
         return []
 

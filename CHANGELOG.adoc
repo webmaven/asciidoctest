@@ -31,6 +31,7 @@ This document lists notable changes and releases for `asciidoctest`.
 * Replaced private `_pytest._code.code` imports with public `pytest.ExceptionInfo` and removed unused `_fixturemanager` / `_fixtureinfo` mutations on `AsciiDocItem` and `DocstringTestItem`.
 * Cached loaded modules once per `PythonDocstringFile` via `load_module_from_path(..., keep_in_sys_modules=True)` so multi-docstring `.py` files execute top-level module code once per test run while still passing a fresh `dict(module.__dict__)` per item.
 * Narrowed broad `except Exception:` handlers in `parser.py`, `pytest_plugin.py`, and `unittest_integration.py` to `(AsciiDocError, SyntaxError, OSError, UnicodeDecodeError)` and enforced strict `("explicit", "eager")` validation on `asciidoctest_mode`.
+* Replaced `MARKER_REGEX` raw `.adoc` pre-filtering in `core.py` with `asciidoctrine.might_contain_listings()`, and bypassed the AsciiDoc-only `MARKER_REGEX` pre-filter in `extract_docstring_tests()` when `mode == "eager"` or foreign docstring example markers (`Examples:`, ```` ``` ````, `::`) are present.
 
 === Removed
 

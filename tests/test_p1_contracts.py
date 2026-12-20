@@ -419,3 +419,21 @@ def test_run_blocks_unregistered_language_and_custom_runner_failures() -> None:
             fail_fast=True,
             language_runners={"failing_lang": FailingRunner()},
         )
+
+
+def test_extract_docstring_tests_eager_handles_google_examples() -> None:
+    """mode='eager' bypasses MARKER_REGEX and extracts non->>> Google Examples blocks."""
+    from asciidoctest.parser import extract_docstring_tests
+
+    doc = (
+        "Summary line.\n\n"
+        "Examples:\n"
+        "    ```python\n"
+        "    x = 1 + 1\n"
+        "    assert x == 2\n"
+        "    ```\n"
+    )
+    blocks = extract_docstring_tests(doc, mode="eager")
+    assert len(blocks) == 1
+    assert blocks[0].language == "python"
+    assert "assert x == 2" in blocks[0].code

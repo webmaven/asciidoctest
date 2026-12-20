@@ -1,7 +1,8 @@
 import ast
 import os
 import pathlib
-from typing import Any
+import re
+from typing import Any, Literal
 
 from asciidoctest.core import (
     MARKER_REGEX,
@@ -128,6 +129,11 @@ def extract_blocks_file(
     )
 
 
+_FOREIGN_EXAMPLE_RE = re.compile(
+    r"^\s*(?:examples?\s*:|```|::)", re.MULTILINE | re.IGNORECASE
+)
+
+
 def extract_docstring_tests(
     docstring: str,
     *,
@@ -135,14 +141,24 @@ def extract_docstring_tests(
     fast_check: bool = True,
 ) -> list[ExecutableBlock]:
     """Extract :class:`ExecutableBlock` items from a Python docstring."""
-    if fast_check and not MARKER_REGEX.search(docstring):
+    has_adoc_marker = bool(MARKER_REGEX.search(docstring))
+    has_foreign_marker = bool(_FOREIGN_EXAMPLE_RE.search(docstring))
+    if (
+        fast_check
+        and mode != "eager"
+        and not has_adoc_marker
+        and not has_foreign_marker
+    ):
         return []
 
     import asciidocstring
     from asciidoctrine import AsciiDocError
 
+    style: Literal["asciidoc", "auto"] = (
+        "auto" if (not has_adoc_marker and has_foreign_marker) else "asciidoc"
+    )
     try:
-        doc_doc = asciidocstring.parse(docstring)
+        doc_doc = asciidocstring.parse(docstring, style=style)
     except AsciiDocError:
         return []
 
