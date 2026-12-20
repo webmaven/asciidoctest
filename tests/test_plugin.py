@@ -202,3 +202,22 @@ def test_adoc_collection_eager_mode_via_ini(pytester):
     pytester.makefile(".adoc", sample=adoc_content)
     result = pytester.runpytest("-v")
     result.assert_outcomes(passed=0, failed=1, skipped=0)
+
+
+def test_python_docstring_collection_eager_google_without_prompt(pytester):
+    py_content = textwrap.dedent("""\
+        def compute():
+            \"\"\"
+            Compute something.
+
+            Examples:
+                ```python
+                assert 1 + 1 == 3
+                ```
+            \"\"\"
+            pass
+        """)
+    pytester.makepyfile(google_only=py_content)
+    result = pytester.runpytest("-v", "--asciidoctest-mode=eager")
+    result.assert_outcomes(passed=0, failed=1)
+    assert "AssertionError" in result.stdout.str()

@@ -214,9 +214,32 @@ def extract_blocks_file(
     )
 
 
-_FOREIGN_EXAMPLE_RE = re.compile(
-    r"^\s*(?:examples?\s*:|```|::)", re.MULTILINE | re.IGNORECASE
+FOREIGN_EXAMPLE_RE = re.compile(
+    r"^[ \t]*(?:examples?[ \t]*(?::{1,2}|\r?\n[ \t]*-{3,})|```|::[ \t]*$)",
+    re.MULTILINE | re.IGNORECASE,
 )
+_NUMPY_SECTION_RE = re.compile(
+    r"^[ \t]*[A-Za-z][A-Za-z ]*\r?\n[ \t]*-{3,}[ \t]*$",
+    re.MULTILINE,
+)
+_ASCIIDOC_DELIMITER_RE = re.compile(r"^[ \t]*----[ \t]*$", re.MULTILINE)
+_ASCIIDOC_ATTR_BLOCK_RE = re.compile(
+    r"^\s*\[(?:source|listing|\.test|parameters\]|returns\]|raises\])",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def _has_asciidoc_block_syntax(text: str) -> bool:
+    """Return ``True`` when *text* contains unmistakable AsciiDoc block syntax."""
+    if _ASCIIDOC_ATTR_BLOCK_RE.search(text):
+        return True
+    stripped = _NUMPY_SECTION_RE.sub("", text)
+    return len(_ASCIIDOC_DELIMITER_RE.findall(stripped)) >= 2
+
+
+def has_foreign_docstring_examples(text: str) -> bool:
+    """Return ``True`` if *text* contains non-AsciiDoc docstring example markers."""
+    return bool(FOREIGN_EXAMPLE_RE.search(text))
 
 
 def _example_to_executable_block(ex: Any) -> ExecutableBlock:
@@ -252,7 +275,8 @@ def extract_docstring_tests(
 ) -> list[ExecutableBlock]:
     """Extract :class:`ExecutableBlock` items from a Python docstring."""
     has_adoc_marker = bool(MARKER_REGEX.search(docstring))
-    has_foreign_marker = bool(_FOREIGN_EXAMPLE_RE.search(docstring))
+    has_foreign_marker = has_foreign_docstring_examples(docstring)
+    has_adoc_block_syntax = _has_asciidoc_block_syntax(docstring)
     if (
         fast_check
         and mode != "eager"
@@ -267,7 +291,9 @@ def extract_docstring_tests(
     resolved_style: Literal["asciidoc", "auto", "google", "numpy", "sphinx"] = (
         style
         if style is not None
-        else ("auto" if (not has_adoc_marker and has_foreign_marker) else "asciidoc")
+        else (
+            "auto" if (has_foreign_marker and not has_adoc_block_syntax) else "asciidoc"
+        )
     )
     try:
         doc_doc = asciidocstring.parse(docstring, style=resolved_style)

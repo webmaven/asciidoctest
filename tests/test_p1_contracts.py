@@ -443,3 +443,56 @@ def test_extract_docstring_tests_eager_handles_google_examples() -> None:
     assert len(blocks) == 1
     assert blocks[0].language == "python"
     assert blocks[0].code == "x = 1 + 1\nassert x == 2"
+
+
+def test_extract_docstring_tests_google_with_prompt_routes_to_auto(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Google/NumPy docstrings with >>> route to style='auto', not 'asciidoc'."""
+    import asciidocstring
+
+    seen_styles: list[str] = []
+    real_parse = asciidocstring.parse
+
+    def spy_parse(text: str, *, style: str = "asciidoc", **kwargs: Any) -> Any:
+        seen_styles.append(style)
+        return real_parse(text, style=style, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(asciidocstring, "parse", spy_parse)
+
+    doc = "Add two numbers.\n\nExamples:\n    >>> 1 + 2\n    3\n"
+    blocks = extract_docstring_tests(doc, mode="eager")
+    assert seen_styles == ["auto"]
+    assert len(blocks) == 1
+    assert blocks[0].is_interactive is True
+    assert ">>> 1 + 2" in blocks[0].code
+
+    adoc_doc = (
+        "Summary.\n\nExamples:\n\n[source,python,test]\n----\n>>> 2 + 2\n4\n----\n"
+    )
+    seen_styles.clear()
+    adoc_blocks = extract_docstring_tests(adoc_doc, mode="explicit")
+    assert seen_styles == ["asciidoc"]
+    assert len(adoc_blocks) == 1
+
+    from asciidoctest.parser import has_foreign_docstring_examples
+
+    numpy_doc = (
+        "Add.\n\n"
+        "Parameters\n"
+        "----------\n"
+        "x : int\n"
+        "    Val.\n\n"
+        "Examples\n"
+        "--------\n"
+        ">>> 1 + 2\n"
+        "3\n"
+    )
+    assert has_foreign_docstring_examples(numpy_doc) is True
+    assert has_foreign_docstring_examples("`x`::\n  AsciiDoc param.\n") is False
+    seen_styles.clear()
+    numpy_blocks = extract_docstring_tests(numpy_doc, mode="eager")
+    assert seen_styles == ["auto"]
+    assert len(numpy_blocks) == 1
+    assert numpy_blocks[0].is_interactive is True
+    assert ">>> 1 + 2" in numpy_blocks[0].code
