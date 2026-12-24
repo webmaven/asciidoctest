@@ -27,6 +27,7 @@ egg-info/
 .DS_Store
 
 # Golem build & cache output
+.golem/
 .golem_cache/
 docs/api/
 docs/_build/
