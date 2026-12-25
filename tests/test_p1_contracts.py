@@ -7,7 +7,7 @@ import pytest
 from asciidoctrine import AsciiDocError
 
 from asciidoctest import (
-    AsciiDocTestFailure,
+    AsciiDoctestFailure,
     ExecutableBlock,
     LanguageRunner,
     TestFailureDetail,
@@ -36,11 +36,11 @@ def test_executable_block_is_frozen_dataclass() -> None:
 
 
 def test_ascii_doc_test_failure_inherits_error_and_assertion() -> None:
-    from asciidoctest import AsciiDocTestError
+    from asciidoctest import AsciiDoctestError
 
-    assert issubclass(AsciiDocTestFailure, AsciiDocTestError)
-    assert issubclass(AsciiDocTestFailure, AssertionError)
-    assert not issubclass(AsciiDocTestFailure, AsciiDocError)
+    assert issubclass(AsciiDoctestFailure, AsciiDoctestError)
+    assert issubclass(AsciiDoctestFailure, AssertionError)
+    assert not issubclass(AsciiDoctestFailure, AsciiDocError)
 
 
 def test_extract_blocks_fast_check(
@@ -394,7 +394,7 @@ def test_run_blocks_unregistered_language_and_custom_runner_failures() -> None:
                 message="custom failure",
             )
             if fail_fast:
-                raise AsciiDocTestFailure(detail.message)
+                raise AsciiDoctestFailure(detail.message)
             return TestSuiteResult(total=1, passed=0, failed=1, failures=(detail,))
 
     unknown = ExecutableBlock(language="unknown_lang", code="noop", line=1)
@@ -415,7 +415,7 @@ def test_run_blocks_unregistered_language_and_custom_runner_failures() -> None:
     assert res_fail.failures[0].message == "custom failure"
 
     # Custom runner failure with fail_fast=True
-    with pytest.raises(AsciiDocTestFailure, match="custom failure"):
+    with pytest.raises(AsciiDoctestFailure, match="custom failure"):
         run_blocks(
             [custom],
             globs={"k": 1},

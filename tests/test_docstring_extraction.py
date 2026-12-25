@@ -6,7 +6,7 @@ import types
 import pytest
 
 from asciidoctest import TestSuiteResult, run_docstrings
-from asciidoctest.runner import AsciiDocTestFailure
+from asciidoctest.runner import AsciiDoctestFailure
 
 
 def test_extract_and_run_docstring_tests_from_module_object():
@@ -282,7 +282,7 @@ def test_extract_and_run_docstring_tests_failure_raises(tmp_path: pathlib.Path):
         encoding="utf-8",
     )
 
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(py_file, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert str(py_file.resolve()) in msg or str(py_file) in msg
@@ -304,7 +304,7 @@ def test_extract_and_run_docstring_tests_file_module_docstring_failure_context(
         '''),
         encoding="utf-8",
     )
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(py_file, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "<module>" in msg
@@ -329,7 +329,7 @@ def test_extract_and_run_docstring_tests_file_nested_method_failure_context(
         '''),
         encoding="utf-8",
     )
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(py_file, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "Outer.Inner.failing_method" in msg
@@ -349,7 +349,7 @@ def test_extract_and_run_docstring_tests_module_function_failure_context():
     ''')
     exec(mod_code, mod.__dict__)
 
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_func_fail.failing_routine]" in msg
@@ -370,7 +370,7 @@ def test_extract_and_run_docstring_tests_module_class_method_failure_context():
     ''')
     exec(mod_code, mod.__dict__)
 
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_method_fail.Calculator.bad_method]" in msg
@@ -392,7 +392,7 @@ def test_extract_and_run_docstring_tests_module_nested_class_method_failure_cont
     ''')
     exec(mod_code, mod.__dict__)
 
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_nested_fail.Outer.Inner.bad_nested_method]" in msg
@@ -407,7 +407,7 @@ def test_extract_and_run_docstring_tests_module_docstring_failure_context():
         ----
     """)
 
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_module_fail]" in msg
@@ -427,7 +427,7 @@ def test_extract_and_run_docstring_tests_class_docstring_failure_context():
     ''')
     exec(mod_code, mod.__dict__)
 
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_docstrings(mod, mode="explicit", fail_fast=True)
     msg = str(exc_info.value)
     assert "[test_mod_class_fail.BrokenService]" in msg

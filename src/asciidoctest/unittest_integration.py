@@ -17,7 +17,7 @@ from asciidoctest.parser import extract_blocks_file, extract_docstring_tests
 from asciidoctest.runner import run_blocks
 
 
-class AsciiDocTestCase(unittest.TestCase):
+class AsciiDoctestCase(unittest.TestCase):
     """TestCase representing sequential execution of test blocks in an .adoc file."""
 
     def __init__(
@@ -85,7 +85,7 @@ def DocFileSuite(
         path = pathlib.Path(path_like)
         blocks = extract_blocks_file(path, mode=mode)
         if blocks:
-            test_case = AsciiDocTestCase(
+            test_case = AsciiDoctestCase(
                 name=f"DocFile_{path.stem}",
                 blocks=blocks,
                 description=f"AsciiDoc tests from {path.name}",

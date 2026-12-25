@@ -5,7 +5,7 @@ import pytest
 import asciidoctest
 from asciidoctest.core import ExecutableBlock
 from asciidoctest.parser import extract_blocks
-from asciidoctest.runner import AsciiDocTestFailure, run_blocks
+from asciidoctest.runner import AsciiDoctestFailure, run_blocks
 
 
 def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
@@ -172,7 +172,7 @@ def test_interactive_failure_reporting():
             attributes={"test": "true"},
         )
     ]
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_blocks(blocks, globs={}, fail_fast=True)
     assert "Expected: 5" in str(exc_info.value) or "Expected:\n    5" in str(
         exc_info.value
@@ -189,7 +189,7 @@ def test_non_interactive_failure_reporting():
             attributes={"test": "true"},
         )
     ]
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_blocks(blocks, globs={}, fail_fast=True)
     assert "AssertionError" in str(exc_info.value)
     assert "line 5" in str(exc_info.value)
@@ -210,7 +210,7 @@ def test_interactive_unexpected_exception():
     blocks = [
         MockBlock(">>> 1 / 0\n", is_interactive=True, attributes={"test": "true"})
     ]
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_blocks(blocks, globs={}, fail_fast=True)
     assert "Unexpected Exception" in str(exc_info.value)
     assert "ZeroDivisionError" in str(exc_info.value)
@@ -225,7 +225,7 @@ def test_non_interactive_generic_exception():
             attributes={"test": "true"},
         )
     ]
-    with pytest.raises(AsciiDocTestFailure) as exc_info:
+    with pytest.raises(AsciiDoctestFailure) as exc_info:
         run_blocks(blocks, globs={}, fail_fast=True)
     assert "Exception raised in non-interactive block:" in str(exc_info.value)
     assert "TypeError: custom error" in str(exc_info.value)
@@ -245,16 +245,16 @@ def test_package_exports():
     import asciidoctest
 
     assert hasattr(asciidoctest, "__version__")
-    assert hasattr(asciidoctest, "AsciiDocTestError")
-    assert hasattr(asciidoctest, "AsciiDocTestFailure")
+    assert hasattr(asciidoctest, "AsciiDoctestError")
+    assert hasattr(asciidoctest, "AsciiDoctestFailure")
     assert hasattr(asciidoctest, "DocFileSuite")
     assert hasattr(asciidoctest, "DocTestSuite")
     assert hasattr(asciidoctest, "run_docstrings")
     assert not hasattr(asciidoctest, "test_docstrings")
     assert set(asciidoctest.__all__) == {
         "__version__",
-        "AsciiDocTestError",
-        "AsciiDocTestFailure",
+        "AsciiDoctestError",
+        "AsciiDoctestFailure",
         "DocFileSuite",
         "DocTestSuite",
         "ExecutableBlock",
@@ -552,7 +552,7 @@ def test_interleaved_runner_globs_isolation_reset_and_fail_fast() -> None:
     from asciidoctrine import AsciiDocError
 
     from asciidoctest.core import TestFailureDetail, TestSuiteResult
-    from asciidoctest.runner import AsciiDocTestError, run_adoc
+    from asciidoctest.runner import AsciiDoctestError, run_adoc
 
     seen_after_failure: list[str] = []
 
@@ -639,7 +639,7 @@ def test_interleaved_runner_globs_isolation_reset_and_fail_fast() -> None:
         "----\n"
     )
     caught_as_parse_error = False
-    with pytest.raises(AsciiDocTestFailure, match="shell boom") as exc_info:
+    with pytest.raises(AsciiDoctestFailure, match="shell boom") as exc_info:
         try:
             run_adoc(
                 fail_doc,
@@ -651,5 +651,5 @@ def test_interleaved_runner_globs_isolation_reset_and_fail_fast() -> None:
         except AsciiDocError:
             caught_as_parse_error = True
     assert caught_as_parse_error is False
-    assert isinstance(exc_info.value, AsciiDocTestError)
+    assert isinstance(exc_info.value, AsciiDoctestError)
     assert seen_after_failure == []

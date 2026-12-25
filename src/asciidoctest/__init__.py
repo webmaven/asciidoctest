@@ -11,8 +11,8 @@ from asciidoctest.parser import (
     extract_blocks_file,
 )
 from asciidoctest.runner import (
-    AsciiDocTestError,
-    AsciiDocTestFailure,
+    AsciiDoctestError,
+    AsciiDoctestFailure,
     run_adoc,
     run_adoc_file,
     run_blocks,
@@ -24,8 +24,8 @@ __version__ = "0.3.0a1"
 
 __all__ = [
     "__version__",
-    "AsciiDocTestError",
-    "AsciiDocTestFailure",
+    "AsciiDoctestError",
+    "AsciiDoctestFailure",
     "DocFileSuite",
     "DocTestSuite",
     "ExecutableBlock",

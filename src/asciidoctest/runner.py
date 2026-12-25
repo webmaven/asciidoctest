@@ -37,11 +37,11 @@ from asciidoctest.parser import (
 )
 
 
-class AsciiDocTestError(Exception):
+class AsciiDoctestError(Exception):
     """Base exception for asciidoctest runtime and execution errors."""
 
 
-class AsciiDocTestFailure(AsciiDocTestError, AssertionError):
+class AsciiDoctestFailure(AsciiDoctestError, AssertionError):
     """Exception raised when an asciidoc test block execution fails."""
 
     def __init__(self, message: str, detail: TestFailureDetail | None = None) -> None:
@@ -243,7 +243,7 @@ class _PythonSession:
             if block_failures:
                 if fail_fast:
                     first = block_failures[0]
-                    raise AsciiDocTestFailure(first.message, detail=first)
+                    raise AsciiDoctestFailure(first.message, detail=first)
                 failed_count += 1
                 failures.extend(block_failures)
             else:
@@ -369,7 +369,7 @@ def run_blocks(
             )
         if fail_fast and result.failures:
             first = result.failures[0]
-            raise AsciiDocTestFailure(first.message, detail=first)
+            raise AsciiDoctestFailure(first.message, detail=first)
         acc.add_result(result)
 
     return acc.to_result()
@@ -474,8 +474,8 @@ def _run_extracted_docstring_blocks(
             language_runners=language_runners,
             context_factory=context_factory,
         )
-    except AsciiDocTestFailure as e:
-        raise AsciiDocTestFailure(f"{label} {e}", detail=e.detail) from None
+    except AsciiDoctestFailure as e:
+        raise AsciiDoctestFailure(f"{label} {e}", detail=e.detail) from None
 
     if res.failed == 0:
         acc.passed += 1

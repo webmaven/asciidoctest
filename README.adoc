@@ -125,7 +125,7 @@ In addition to pytest and unittest runners, AsciiDoctest provides a programmatic
 
 [source,python]
 ----
-from asciidoctest import AsciiDocTestFailure, run_adoc, run_adoc_file
+from asciidoctest import AsciiDoctestFailure, run_adoc, run_adoc_file
 
 # Run tests from a raw AsciiDoc string
 result = run_adoc("[source,python,test]\n----\nassert 1 + 1 == 2\n----\n")
@@ -143,10 +143,10 @@ result = run_adoc_file("docs/guide.adoc", fail_fast=False)
 for failure in result.failures:
     print(failure.source, failure.lineno, failure.message)
 
-# Raise AsciiDocTestFailure (subclass of AsciiDocError and AssertionError) immediately
+# Raise AsciiDoctestFailure (subclass of AsciiDoctestError and AssertionError) immediately
 try:
     run_adoc("[source,python,test]\n----\nassert False\n----\n", fail_fast=True)
-except AsciiDocTestFailure as exc:
+except AsciiDoctestFailure as exc:
     print(exc.detail)
 ----
 
@@ -184,7 +184,7 @@ stats = run_docstrings("src/mypackage/")
 import mypackage
 stats = run_docstrings(mypackage)
 
-# Raise AsciiDocTestFailure immediately on the first failure
+# Raise AsciiDoctestFailure immediately on the first failure
 stats = run_docstrings("src/mypackage/", fail_fast=True)
 ----
 

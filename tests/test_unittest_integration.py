@@ -107,17 +107,17 @@ class TestUnittestIntegration(unittest.TestCase):
 
     def test_test_case_helper_metadata_and_formatting(self):
         from asciidoctest.unittest_integration import (
-            AsciiDocTestCase,
+            AsciiDoctestCase,
             DocstringTestCase,
         )
 
-        # 1. Verify AsciiDocTestCase helpers
-        file_case_with_desc = AsciiDocTestCase("FileTest_1", [], "Custom Description")
+        # 1. Verify AsciiDoctestCase helpers
+        file_case_with_desc = AsciiDoctestCase("FileTest_1", [], "Custom Description")
         self.assertEqual(file_case_with_desc.id(), "FileTest_1")
         self.assertEqual(file_case_with_desc.shortDescription(), "Custom Description")
         self.assertIn("FileTest_1", str(file_case_with_desc))
 
-        file_case_no_desc = AsciiDocTestCase("FileTest_2", [])
+        file_case_no_desc = AsciiDoctestCase("FileTest_2", [])
         self.assertEqual(file_case_no_desc.shortDescription(), "FileTest_2")
 
         # 2. Verify DocstringTestCase helpers

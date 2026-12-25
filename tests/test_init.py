@@ -6,7 +6,7 @@ from asciidoctrine import AsciiDocError
 
 import asciidoctest
 from asciidoctest import (
-    AsciiDocTestFailure,
+    AsciiDoctestFailure,
     DocFileSuite,
     DocTestSuite,
     ExecutionMode,
@@ -28,7 +28,7 @@ from asciidoctest.parser import (
 from asciidoctest.parser import (
     extract_blocks_file as _orig_extract_blocks_file,
 )
-from asciidoctest.runner import AsciiDocTestFailure as _orig_AsciiDocTestFailure
+from asciidoctest.runner import AsciiDoctestFailure as _orig_AsciiDoctestFailure
 from asciidoctest.runner import run_blocks as _orig_run_blocks
 from asciidoctest.unittest_integration import (
     DocFileSuite as _orig_DocFileSuite,
@@ -42,8 +42,8 @@ def test_all_attribute_contents() -> None:
     """Verify __all__ is defined and contains all expected public symbols."""
     expected_exports = [
         "__version__",
-        "AsciiDocTestError",
-        "AsciiDocTestFailure",
+        "AsciiDoctestError",
+        "AsciiDoctestFailure",
         "DocFileSuite",
         "DocTestSuite",
         "ExecutableBlock",
@@ -76,7 +76,7 @@ def test_all_attribute_contents() -> None:
 
 def test_import_identity() -> None:
     """Verify symbols imported from top-level asciidoctest match originating modules."""
-    assert AsciiDocTestFailure is _orig_AsciiDocTestFailure
+    assert AsciiDoctestFailure is _orig_AsciiDoctestFailure
     assert DocFileSuite is _orig_DocFileSuite
     assert DocTestSuite is _orig_DocTestSuite
     assert extract_blocks is _orig_extract_blocks
@@ -97,13 +97,13 @@ def test_module_attributes_accessible() -> None:
 
 def test_exported_callables_and_types() -> None:
     """Verify types and callable signatures of exported symbols."""
-    assert inspect.isclass(asciidoctest.AsciiDocTestError)
-    assert issubclass(asciidoctest.AsciiDocTestError, Exception)
-    assert not issubclass(asciidoctest.AsciiDocTestError, AsciiDocError)
-    assert inspect.isclass(asciidoctest.AsciiDocTestFailure)
-    assert issubclass(asciidoctest.AsciiDocTestFailure, asciidoctest.AsciiDocTestError)
-    assert issubclass(asciidoctest.AsciiDocTestFailure, AssertionError)
-    assert not issubclass(asciidoctest.AsciiDocTestFailure, AsciiDocError)
+    assert inspect.isclass(asciidoctest.AsciiDoctestError)
+    assert issubclass(asciidoctest.AsciiDoctestError, Exception)
+    assert not issubclass(asciidoctest.AsciiDoctestError, AsciiDocError)
+    assert inspect.isclass(asciidoctest.AsciiDoctestFailure)
+    assert issubclass(asciidoctest.AsciiDoctestFailure, asciidoctest.AsciiDoctestError)
+    assert issubclass(asciidoctest.AsciiDoctestFailure, AssertionError)
+    assert not issubclass(asciidoctest.AsciiDoctestFailure, AsciiDocError)
 
     assert callable(asciidoctest.DocFileSuite)
     assert callable(asciidoctest.DocTestSuite)

@@ -8,7 +8,7 @@ from dataclasses import is_dataclass
 import pytest
 
 from asciidoctest import (
-    AsciiDocTestFailure,
+    AsciiDoctestFailure,
     TestFailureDetail,
     TestSuiteResult,
     run_adoc,
@@ -152,7 +152,7 @@ def test_run_docstrings_partial_pass(tmp_path: pathlib.Path) -> None:
 
 
 def test_run_docstrings_fail_fast_true_raises_on_first(tmp_path: pathlib.Path) -> None:
-    """fail_fast=True must raise AsciiDocTestFailure immediately."""
+    """fail_fast=True must raise AsciiDoctestFailure immediately."""
     py_file = tmp_path / "early_fail.py"
     py_file.write_text(
         textwrap.dedent('''\
@@ -176,7 +176,7 @@ def test_run_docstrings_fail_fast_true_raises_on_first(tmp_path: pathlib.Path) -
         '''),
         encoding="utf-8",
     )
-    with pytest.raises(AsciiDocTestFailure):
+    with pytest.raises(AsciiDoctestFailure):
         run_docstrings(py_file, fail_fast=True)
 
 
@@ -250,13 +250,13 @@ def test_run_adoc_fail_fast_false(tmp_path: pathlib.Path) -> None:
 
 
 def test_run_adoc_fail_fast_true_raises(tmp_path: pathlib.Path) -> None:
-    """fail_fast=True on .adoc raises AsciiDocTestFailure immediately."""
+    """fail_fast=True on .adoc raises AsciiDoctestFailure immediately."""
     adoc = tmp_path / "fail.adoc"
     adoc.write_text(
         "= D\n\n[source,python,test]\n----\nassert 1 == 2\n----\n",
         encoding="utf-8",
     )
-    with pytest.raises(AsciiDocTestFailure):
+    with pytest.raises(AsciiDoctestFailure):
         run_adoc_file(adoc, fail_fast=True)
 
 

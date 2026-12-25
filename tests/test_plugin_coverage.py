@@ -16,7 +16,7 @@ from asciidoctest.pytest_plugin import (
     pytest_addoption,
     pytest_collect_file,
 )
-from asciidoctest.runner import AsciiDocTestFailure
+from asciidoctest.runner import AsciiDoctestFailure
 
 
 def MockBlock(content, is_interactive=False, line_number=1, attributes=None):
@@ -507,7 +507,7 @@ def test_asciidoc_item_runtest_success(
 def test_asciidoc_item_runtest_failure(
     tmp_path: pathlib.Path, request: pytest.FixtureRequest
 ) -> None:
-    """AsciiDocItem.runtest raises AsciiDocTestFailure on mismatch or assertion error."""
+    """AsciiDocItem.runtest raises AsciiDoctestFailure on mismatch or assertion error."""
     adoc = tmp_path / "fail.adoc"
     adoc.write_text("= Doc\n", encoding="utf-8")
     parent_file = AsciiDocFile.from_parent(request.session, path=adoc)
@@ -519,23 +519,23 @@ def test_asciidoc_item_runtest_failure(
     )
     item = AsciiDocItem.from_parent(parent_file, name="asciidoctest", blocks=[block])
 
-    with pytest.raises(AsciiDocTestFailure):
+    with pytest.raises(AsciiDoctestFailure):
         item.runtest()
 
 
 def test_asciidoc_item_repr_failure(
     tmp_path: pathlib.Path, request: pytest.FixtureRequest
 ) -> None:
-    """AsciiDocItem.repr_failure formats AsciiDocTestFailure as string and falls back for others."""
+    """AsciiDocItem.repr_failure formats AsciiDoctestFailure as string and falls back for others."""
     adoc = tmp_path / "test.adoc"
     adoc.write_text("= Doc\n", encoding="utf-8")
     parent_file = AsciiDocFile.from_parent(request.session, path=adoc)
     item = AsciiDocItem.from_parent(parent_file, name="asciidoctest", blocks=[])
 
-    # 1. With AsciiDocTestFailure
+    # 1. With AsciiDoctestFailure
     try:
-        raise AsciiDocTestFailure("Test failed at line 5: assertion failed")
-    except AsciiDocTestFailure:
+        raise AsciiDoctestFailure("Test failed at line 5: assertion failed")
+    except AsciiDoctestFailure:
         excinfo1 = ExceptionInfo.from_current()
 
     repr1 = item.repr_failure(excinfo1)
@@ -846,7 +846,7 @@ def test_docstring_test_item_runtest_module_exec_error(
 def test_docstring_test_item_runtest_failure(
     tmp_path: pathlib.Path, request: pytest.FixtureRequest
 ) -> None:
-    """DocstringTestItem.runtest raises AsciiDocTestFailure on test mismatch."""
+    """DocstringTestItem.runtest raises AsciiDoctestFailure on test mismatch."""
     py_file = tmp_path / "fail_doc.py"
     py_file.write_text("def fn(): pass\n", encoding="utf-8")
     parent_file = PythonDocstringFile.from_parent(request.session, path=py_file)
@@ -861,14 +861,14 @@ def test_docstring_test_item_runtest_failure(
         parent_file, name="fn_docstring", lineno=2, blocks=[block]
     )
 
-    with pytest.raises(AsciiDocTestFailure):
+    with pytest.raises(AsciiDoctestFailure):
         item.runtest()
 
 
 def test_docstring_test_item_repr_failure(
     tmp_path: pathlib.Path, request: pytest.FixtureRequest
 ) -> None:
-    """DocstringTestItem.repr_failure handles AsciiDocTestFailure vs generic exceptions."""
+    """DocstringTestItem.repr_failure handles AsciiDoctestFailure vs generic exceptions."""
     py_file = tmp_path / "item.py"
     py_file.write_text("x = 1\n", encoding="utf-8")
     parent_file = PythonDocstringFile.from_parent(request.session, path=py_file)
@@ -876,10 +876,10 @@ def test_docstring_test_item_repr_failure(
         parent_file, name="item_docstring", lineno=1, blocks=[]
     )
 
-    # 1. AsciiDocTestFailure
+    # 1. AsciiDoctestFailure
     try:
-        raise AsciiDocTestFailure("Mismatch in docstring at line 10")
-    except AsciiDocTestFailure:
+        raise AsciiDoctestFailure("Mismatch in docstring at line 10")
+    except AsciiDoctestFailure:
         excinfo1 = ExceptionInfo.from_current()
 
     repr1 = item.repr_failure(excinfo1)

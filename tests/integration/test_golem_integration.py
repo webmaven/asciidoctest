@@ -16,7 +16,7 @@ import textwrap
 import pytest
 
 from asciidoctest import (
-    AsciiDocTestFailure,
+    AsciiDoctestFailure,
     run_adoc_file,
     run_docstrings,
 )
@@ -116,7 +116,7 @@ def test_fail_fast_halts_at_first_failure(tmp_path: pathlib.Path) -> None:
     )
 
     # fail_fast=True: raises on the very first failing block
-    with pytest.raises(AsciiDocTestFailure):
+    with pytest.raises(AsciiDoctestFailure):
         run_adoc_file(adoc, fail_fast=True)
 
     # fail_fast=False: collects both failures without raising

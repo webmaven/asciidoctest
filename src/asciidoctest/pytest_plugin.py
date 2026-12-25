@@ -15,7 +15,7 @@ from asciidoctest.parser import (
     find_docstrings_in_py_file,
     has_foreign_docstring_examples,
 )
-from asciidoctest.runner import AsciiDocTestFailure, run_blocks
+from asciidoctest.runner import AsciiDoctestFailure, run_blocks
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +148,7 @@ class AsciiDocItem(pytest.Item):
         excinfo: pytest.ExceptionInfo[BaseException],
         style: Any = None,
     ) -> Any:
-        if isinstance(excinfo.value, AsciiDocTestFailure):
+        if isinstance(excinfo.value, AsciiDoctestFailure):
             return str(excinfo.value)
         return super().repr_failure(excinfo, style=style)
 
@@ -229,7 +229,7 @@ class DocstringTestItem(pytest.Item):
         excinfo: pytest.ExceptionInfo[BaseException],
         style: Any = None,
     ) -> Any:
-        if isinstance(excinfo.value, AsciiDocTestFailure):
+        if isinstance(excinfo.value, AsciiDoctestFailure):
             return str(excinfo.value)
         return super().repr_failure(excinfo, style=style)
 
