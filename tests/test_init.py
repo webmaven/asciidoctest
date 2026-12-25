@@ -42,6 +42,7 @@ def test_all_attribute_contents() -> None:
     """Verify __all__ is defined and contains all expected public symbols."""
     expected_exports = [
         "__version__",
+        "AsciiDocTestError",
         "AsciiDocTestFailure",
         "DocFileSuite",
         "DocTestSuite",
@@ -96,9 +97,13 @@ def test_module_attributes_accessible() -> None:
 
 def test_exported_callables_and_types() -> None:
     """Verify types and callable signatures of exported symbols."""
+    assert inspect.isclass(asciidoctest.AsciiDocTestError)
+    assert issubclass(asciidoctest.AsciiDocTestError, Exception)
+    assert not issubclass(asciidoctest.AsciiDocTestError, AsciiDocError)
     assert inspect.isclass(asciidoctest.AsciiDocTestFailure)
-    assert issubclass(asciidoctest.AsciiDocTestFailure, AsciiDocError)
+    assert issubclass(asciidoctest.AsciiDocTestFailure, asciidoctest.AsciiDocTestError)
     assert issubclass(asciidoctest.AsciiDocTestFailure, AssertionError)
+    assert not issubclass(asciidoctest.AsciiDocTestFailure, AsciiDocError)
 
     assert callable(asciidoctest.DocFileSuite)
     assert callable(asciidoctest.DocTestSuite)

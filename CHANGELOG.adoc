@@ -13,7 +13,7 @@ This document lists notable changes and releases for `asciidoctest`.
 
 === Changed
 
-* `AsciiDocTestFailure` now inherits from both `asciidoctrine.AsciiDocError` and `AssertionError`.
+* Introduced `AsciiDocTestError(Exception)` (exported in `__all__`) as the base runtime exception for `asciidoctest`, and decoupled `AsciiDocTestFailure(AsciiDocTestError, AssertionError)` from `asciidoctrine.AsciiDocError` so parser-error handlers never catch failed test assertions.
 * Converted `TestFailureDetail` and `TestSuiteResult` from `TypedDict` to `@dataclass(frozen=True, slots=True)` with `__test__ = False` to prevent `PytestCollectionWarning`.
 * Cleaned up `ExecutableBlock` as `@dataclass(frozen=True, slots=True)` with frozen `MappingProxyType` `attributes`, public `markers`, `roles`, `section_title`, and `section_id` fields, removing private `_markers`/`_roles`/`_attributes`, `.content`/`.line_number` aliases, manual `has_marker()` re-parsing, and `"__section_title__"`/`"__section_id__"` dict smuggling.
 * Unified `@runtime_checkable class LanguageRunner(Protocol)` with `run(blocks, *, globs=None, fail_fast=False, context_factory=None) -> TestSuiteResult`, implemented directly on `PythonRunner`, executing contiguous language runs in document order and merging `language_runners` overrides over defaults.
@@ -24,6 +24,7 @@ This document lists notable changes and releases for `asciidoctest`.
 
 === Fixed
 
+* Preserved Python `[shared]` and named `[shared=<ctx>]` state across interleaved non-Python language blocks in `run_blocks()` while retaining exact document execution order and section-boundary resets.
 * Restricted `is_interactive` prompt detection to `^[ \t]*>>>(?:\s|$)` so string literals containing `>>>` (such as `assert False, "a >>> b"`) execute as non-interactive blocks instead of silently passing doctest.
 * Rejected falsy marker attribute values (`False`, `"false"`, `"0"`, `"no"`, `"none"`) in `_has_marker_or_attr` and `block_get_shared_context` so `[source,python,shared=false]` and `test=false` do not enable markers.
 * Fixed `--asciidoctest-mode` CLI option default (`None`) in `pytest_plugin.py` so `asciidoctest_mode` in `pyproject.toml`/`pytest.ini` is respected, and reused `MARKER_REGEX` from `core.py` for `.py` discovery.

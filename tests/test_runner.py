@@ -245,6 +245,7 @@ def test_package_exports():
     import asciidoctest
 
     assert hasattr(asciidoctest, "__version__")
+    assert hasattr(asciidoctest, "AsciiDocTestError")
     assert hasattr(asciidoctest, "AsciiDocTestFailure")
     assert hasattr(asciidoctest, "DocFileSuite")
     assert hasattr(asciidoctest, "DocTestSuite")
@@ -252,6 +253,7 @@ def test_package_exports():
     assert not hasattr(asciidoctest, "test_docstrings")
     assert set(asciidoctest.__all__) == {
         "__version__",
+        "AsciiDocTestError",
         "AsciiDocTestFailure",
         "DocFileSuite",
         "DocTestSuite",
@@ -459,3 +461,195 @@ def test_extract_blocks_default_mode_explicit_and_none_unfiltered() -> None:
         """)
     assert len(extract_blocks(doc)) == 1
     assert len(extract_blocks(doc, mode=None)) == 2
+
+
+def test_interleaved_languages_preserve_shared_state_and_document_order() -> None:
+    """Interleaved non-Python blocks must preserve Python [shared] state and exact order."""
+    from asciidoctest.core import TestSuiteResult
+    from asciidoctest.runner import run_adoc
+
+    order: list[str] = []
+
+    class RecordingShellRunner:
+        def run(
+            self,
+            blocks,
+            *,
+            globs=None,
+            fail_fast=False,
+            context_factory=None,
+        ) -> TestSuiteResult:
+            for block in blocks:
+                order.append(f"sh:{block.code.strip()}")
+            return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
+
+    doc = (
+        "== Section One\n\n"
+        "[source,python,shared]\n"
+        "----\n"
+        "x = 41\n"
+        "order.append('py:setup')\n"
+        "----\n\n"
+        "[source,python,shared=named_ctx]\n"
+        "----\n"
+        "y = 'kept'\n"
+        "----\n\n"
+        "[source,sh,test]\n"
+        "----\n"
+        "echo middle\n"
+        "----\n\n"
+        "[source,python,shared,test]\n"
+        "----\n"
+        "assert x == 41\n"
+        "order.append('py:check')\n"
+        "----\n\n"
+        "[source,python,shared=named_ctx,test]\n"
+        "----\n"
+        "assert y == 'kept'\n"
+        "----\n\n"
+        "== Section Two\n\n"
+        "[source,sh,test]\n"
+        "----\n"
+        "echo sec2\n"
+        "----\n\n"
+        "[source,python,shared,test]\n"
+        "----\n"
+        "assert 'x' not in globals()\n"
+        "order.append('py:sec2')\n"
+        "----\n"
+    )
+    res = run_adoc(
+        doc,
+        globs={"order": order},
+        mode="explicit",
+        language_runners={"sh": RecordingShellRunner()},
+    )
+    assert res.ok is True
+    assert res.total == 7
+    assert res.passed == 7
+    assert order == [
+        "py:setup",
+        "sh:echo middle",
+        "py:check",
+        "sh:echo sec2",
+        "py:sec2",
+    ]
+
+
+def test_unmarked_foreign_docstring_examples_skipped_in_explicit_mode() -> None:
+    """Google/NumPy Examples without AsciiDoc test markers skip explicit mode, run in eager."""
+    from asciidoctest.parser import extract_docstring_tests
+
+    google_doc = "Compute value.\n\nExamples:\n    ```python\n    x = 1 + 1\n    ```\n"
+    assert extract_docstring_tests(google_doc, mode="explicit") == []
+    eager_blocks = extract_docstring_tests(google_doc, mode="eager")
+    assert len(eager_blocks) == 1
+    assert eager_blocks[0].markers == ("source", "python")
+
+
+def test_interleaved_runner_globs_isolation_reset_and_fail_fast() -> None:
+    """Verify custom runner globs isolation, [reset] across interleaved runs, and fail_fast."""
+    from asciidoctrine import AsciiDocError
+
+    from asciidoctest.core import TestFailureDetail, TestSuiteResult
+    from asciidoctest.runner import AsciiDocTestError, run_adoc
+
+    seen_after_failure: list[str] = []
+
+    class MutatingShellRunner:
+        def run(
+            self,
+            blocks,
+            *,
+            globs=None,
+            fail_fast=False,
+            context_factory=None,
+        ) -> TestSuiteResult:
+            assert globs is not None
+            for b in blocks:
+                if b.code.strip() == "FAIL":
+                    detail = TestFailureDetail(
+                        lineno=b.line,
+                        got="1",
+                        want="0",
+                        name="sh",
+                        message="shell boom",
+                    )
+                    return TestSuiteResult(
+                        total=1, passed=0, failed=1, failures=(detail,)
+                    )
+                globs["sh_counter"] = globs.get("sh_counter", 0) + 1
+                globs["leaked_from_sh"] = True
+            return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
+
+    caller_globs: dict[str, object] = {"base": 10}
+    doc = (
+        "== Section One\n\n"
+        "[source,python,shared=ctx_a]\n"
+        "----\n"
+        "val = base + 1\n"
+        "----\n\n"
+        "[source,sh,test]\n"
+        "----\n"
+        "step1\n"
+        "----\n\n"
+        "[source,python,shared=ctx_a,test]\n"
+        "----\n"
+        "assert val == 11\n"
+        "assert 'leaked_from_sh' not in globals()\n"
+        "----\n\n"
+        "[source,python,reset,shared=ctx_a,test]\n"
+        "----\n"
+        "assert 'val' not in globals()\n"
+        "----\n\n"
+        "== Section Two\n\n"
+        "[source,python,shared=ctx_b]\n"
+        "----\n"
+        "keep_b = 99\n"
+        "----\n\n"
+        "[source,sh,test]\n"
+        "----\n"
+        "step2\n"
+        "----\n\n"
+        "== Section Three\n\n"
+        "[source,python,shared=ctx_b,test]\n"
+        "----\n"
+        "assert 'keep_b' not in globals()\n"
+        "----\n"
+    )
+    res = run_adoc(
+        doc,
+        globs=caller_globs,
+        mode="explicit",
+        language_runners={"sh": MutatingShellRunner()},
+    )
+    assert res.ok is True
+    assert res.total == 7
+    assert caller_globs == {"base": 10}
+
+    # fail_fast=True aborts before trailing interleaved blocks and is NOT an AsciiDocError
+    fail_doc = (
+        "[source,sh,test]\n"
+        "----\n"
+        "FAIL\n"
+        "----\n\n"
+        "[source,python,test]\n"
+        "----\n"
+        "seen_after_failure.append('should-not-run')\n"
+        "----\n"
+    )
+    caught_as_parse_error = False
+    with pytest.raises(AsciiDocTestFailure, match="shell boom") as exc_info:
+        try:
+            run_adoc(
+                fail_doc,
+                globs={"seen_after_failure": seen_after_failure},
+                mode="explicit",
+                fail_fast=True,
+                language_runners={"sh": MutatingShellRunner()},
+            )
+        except AsciiDocError:
+            caught_as_parse_error = True
+    assert caught_as_parse_error is False
+    assert isinstance(exc_info.value, AsciiDocTestError)
+    assert seen_after_failure == []

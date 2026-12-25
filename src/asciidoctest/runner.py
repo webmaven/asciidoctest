@@ -10,8 +10,6 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any
 
-from asciidoctrine import AsciiDocError
-
 from asciidoctest.core import (
     INTERACTIVE_PROMPT_REGEX,
     ExecutableBlock,
@@ -39,7 +37,11 @@ from asciidoctest.parser import (
 )
 
 
-class AsciiDocTestFailure(AsciiDocError, AssertionError):
+class AsciiDocTestError(Exception):
+    """Base exception for asciidoctest runtime and execution errors."""
+
+
+class AsciiDocTestFailure(AsciiDocTestError, AssertionError):
     """Exception raised when an asciidoc test block execution fails."""
 
     def __init__(self, message: str, detail: TestFailureDetail | None = None) -> None:
@@ -104,14 +106,24 @@ class CustomDocTestRunner(doctest.DocTestRunner):
         )
 
 
-class PythonRunner:
-    """Default :class:`LanguageRunner` for Python interactive and script blocks."""
+@contextlib.contextmanager
+def _null_context(block: ExecutableBlock) -> Iterator[dict[str, Any]]:
+    yield {}
 
-    def run(
+
+class _PythonSession:
+    """Per-run execution state preserving ``[shared]`` contexts across interleaved blocks."""
+
+    def __init__(self, globs: Mapping[str, Any] | None = None) -> None:
+        self.initial_globals: dict[str, Any] = dict(globs) if globs is not None else {}
+        self.default_shared: dict[str, Any] = dict(self.initial_globals)
+        self.named_contexts: dict[str, dict[str, Any]] = {}
+        self.current_section_id: int | None = None
+
+    def run_blocks(
         self,
         blocks: Sequence[ExecutableBlock],
         *,
-        globs: dict[str, Any] | None = None,
         fail_fast: bool = False,
         context_factory: Callable[
             [ExecutableBlock], AbstractContextManager[dict[str, Any]]
@@ -122,47 +134,37 @@ class PythonRunner:
         passed_count = 0
         failed_count = 0
         optionflags = doctest.ELLIPSIS | doctest.IGNORE_EXCEPTION_DETAIL
-
-        @contextlib.contextmanager
-        def null_context(block: ExecutableBlock) -> Iterator[dict[str, Any]]:
-            yield {}
-
-        ctx_factory = context_factory or null_context
-
-        named_contexts: dict[str, dict[str, Any]] = {}
-        current_section_id: int | None = None
-        initial_globals: dict[str, Any] = dict(globs) if globs is not None else {}
-        default_shared: dict[str, Any] = dict(initial_globals)
+        ctx_factory = context_factory or _null_context
 
         for block in blocks:
             block_failures: list[TestFailureDetail] = []
             with ctx_factory(block) as test_env:
                 block_section_id = block.section_id
                 if (
-                    current_section_id is not None
-                    and block_section_id != current_section_id
+                    self.current_section_id is not None
+                    and block_section_id != self.current_section_id
                 ):
-                    default_shared.clear()
-                    default_shared.update(initial_globals)
-                    named_contexts.clear()
-                current_section_id = block_section_id
+                    self.default_shared.clear()
+                    self.default_shared.update(self.initial_globals)
+                    self.named_contexts.clear()
+                self.current_section_id = block_section_id
 
                 has_reset = block_has_reset_marker(block)
                 if has_reset:
-                    default_shared.clear()
-                    default_shared.update(initial_globals)
-                    named_contexts.clear()
+                    self.default_shared.clear()
+                    self.default_shared.update(self.initial_globals)
+                    self.named_contexts.clear()
 
                 has_test = block_has_test_marker(block)
                 has_shared = block_has_shared_marker(block)
                 context_name = block_get_shared_context(block)
 
                 if context_name:
-                    if context_name not in named_contexts:
-                        named_contexts[context_name] = initial_globals.copy()
-                    target_shared = named_contexts[context_name]
+                    if context_name not in self.named_contexts:
+                        self.named_contexts[context_name] = self.initial_globals.copy()
+                    target_shared = self.named_contexts[context_name]
                 else:
-                    target_shared = default_shared
+                    target_shared = self.default_shared
 
                 if has_shared and has_test:
                     should_write_back = False
@@ -172,7 +174,7 @@ class PythonRunner:
                     test_globals = target_shared
                 else:
                     should_write_back = False
-                    test_globals = initial_globals.copy()
+                    test_globals = self.initial_globals.copy()
 
                 if test_env:
                     test_globals.update(test_env)
@@ -255,6 +257,30 @@ class PythonRunner:
         )
 
 
+class PythonRunner:
+    """Default :class:`LanguageRunner` for Python interactive and script blocks."""
+
+    def _open_session(self, globs: Mapping[str, Any] | None = None) -> _PythonSession:
+        return _PythonSession(globs)
+
+    def run(
+        self,
+        blocks: Sequence[ExecutableBlock],
+        *,
+        globs: dict[str, Any] | None = None,
+        fail_fast: bool = False,
+        context_factory: Callable[
+            [ExecutableBlock], AbstractContextManager[dict[str, Any]]
+        ]
+        | None = None,
+    ) -> TestSuiteResult:
+        return self._open_session(globs).run_blocks(
+            blocks,
+            fail_fast=fail_fast,
+            context_factory=context_factory,
+        )
+
+
 register_language_runner("python", PythonRunner())
 
 
@@ -316,17 +342,31 @@ def run_blocks(
     eligible = [b for b in blocks if b.language.strip().lower() in runners]
 
     acc = _SuiteAccumulator()
+    python_sessions: dict[str, _PythonSession] = {}
+    lang_globs: dict[str, dict[str, Any]] = {}
     for lang, group in itertools.groupby(
         eligible, key=lambda b: b.language.strip().lower()
     ):
         runner = runners[lang]
         lang_blocks = list(group)
-        result = runner.run(
-            lang_blocks,
-            globs=dict(shared_globals),
-            fail_fast=fail_fast,
-            context_factory=context_factory,
-        )
+        if isinstance(runner, PythonRunner):
+            session = python_sessions.get(lang)
+            if session is None:
+                session = runner._open_session(shared_globals)
+                python_sessions[lang] = session
+            result = session.run_blocks(
+                lang_blocks,
+                fail_fast=fail_fast,
+                context_factory=context_factory,
+            )
+        else:
+            runner_globs = lang_globs.setdefault(lang, dict(shared_globals))
+            result = runner.run(
+                lang_blocks,
+                globs=runner_globs,
+                fail_fast=fail_fast,
+                context_factory=context_factory,
+            )
         if fail_fast and result.failures:
             first = result.failures[0]
             raise AsciiDocTestFailure(first.message, detail=first)

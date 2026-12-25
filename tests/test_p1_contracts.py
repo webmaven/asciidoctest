@@ -36,8 +36,11 @@ def test_executable_block_is_frozen_dataclass() -> None:
 
 
 def test_ascii_doc_test_failure_inherits_error_and_assertion() -> None:
-    assert issubclass(AsciiDocTestFailure, AsciiDocError)
+    from asciidoctest import AsciiDocTestError
+
+    assert issubclass(AsciiDocTestFailure, AsciiDocTestError)
     assert issubclass(AsciiDocTestFailure, AssertionError)
+    assert not issubclass(AsciiDocTestFailure, AsciiDocError)
 
 
 def test_extract_blocks_fast_check(
