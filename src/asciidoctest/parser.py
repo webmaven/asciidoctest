@@ -15,6 +15,17 @@ from asciidoctest.core import (
 if TYPE_CHECKING:
     from asciidoctrine.nodes import Listing
 
+__all__ = [
+    "block_get_shared_context",
+    "block_has_reset_marker",
+    "block_has_shared_marker",
+    "block_has_test_marker",
+    "extract_blocks",
+    "extract_blocks_file",
+    "extract_docstring_tests",
+    "find_docstrings_in_py_file",
+]
+
 
 def _resolve_block_language(raw_language: str | None, markers: tuple[str, ...]) -> str:
     """Resolve normalized block language from explicit language or shell markers."""

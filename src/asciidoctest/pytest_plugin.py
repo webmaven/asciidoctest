@@ -14,6 +14,15 @@ from asciidoctest.core import MARKER_REGEX
 if TYPE_CHECKING:
     from asciidoctest.core import ExecutableBlock, ExecutionMode
 
+__all__ = [
+    "AsciiDocFile",
+    "AsciiDocItem",
+    "DocstringTestItem",
+    "PythonDocstringFile",
+    "pytest_addoption",
+    "pytest_collect_file",
+]
+
 
 @dataclass(frozen=True, slots=True)
 class _EmptyFixtureInfo:

@@ -18,6 +18,21 @@ from asciidoctest.module_loader import (
     resolve_module as resolve_module,
 )
 
+__all__ = [
+    "ExecutableBlock",
+    "ExecutionMode",
+    "INTERACTIVE_PROMPT_REGEX",
+    "LanguageRunner",
+    "MARKER_REGEX",
+    "TestFailureDetail",
+    "TestSuiteResult",
+    "get_language_runners",
+    "iter_module_docstrings",
+    "load_module_from_path",
+    "register_language_runner",
+    "resolve_module",
+]
+
 ExecutionMode = Literal["explicit", "eager"]
 
 

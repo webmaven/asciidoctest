@@ -16,6 +16,13 @@ from asciidoctest.module_loader import (
 from asciidoctest.parser import extract_blocks_file, extract_docstring_tests
 from asciidoctest.runner import run_blocks
 
+__all__ = [
+    "AsciiDoctestCase",
+    "DocFileSuite",
+    "DocTestSuite",
+    "DocstringTestCase",
+]
+
 
 class AsciiDoctestCase(unittest.TestCase):
     """TestCase representing sequential execution of test blocks in an .adoc file."""

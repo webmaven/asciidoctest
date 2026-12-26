@@ -36,6 +36,17 @@ from asciidoctest.parser import (
     find_docstrings_in_py_file,
 )
 
+__all__ = [
+    "AsciiDoctestError",
+    "AsciiDoctestFailure",
+    "CustomDocTestRunner",
+    "PythonRunner",
+    "run_adoc",
+    "run_adoc_file",
+    "run_blocks",
+    "run_docstrings",
+]
+
 
 class AsciiDoctestError(Exception):
     """Base exception for asciidoctest runtime and execution errors."""

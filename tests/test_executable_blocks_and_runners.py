@@ -1,3 +1,5 @@
+"""Tests for ExecutableBlock models, LanguageRunner dispatch, and extraction."""
+
 from contextlib import contextmanager
 from dataclasses import is_dataclass
 from pathlib import Path
@@ -450,8 +452,8 @@ def test_extract_docstring_tests_eager_handles_google_examples() -> None:
         "    ```\n"
     )
     with patch(
-        "asciidoctrine.lark_parser._get_document_parser",
-        side_effect=AssertionError("Lark should not be called"),
+        "asciidoctrine.parse_ast",
+        side_effect=AssertionError("AsciiDoc parser should not be called"),
     ):
         blocks = extract_docstring_tests(doc, mode="eager")
     assert len(blocks) == 1

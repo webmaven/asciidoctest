@@ -1,4 +1,4 @@
-"""P0 remediation tests for asciidoctest (asciidoctest#23)."""
+"""Tests for default pytest collection of AsciiDoc and docstring doctests."""
 
 from __future__ import annotations
 

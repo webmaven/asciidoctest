@@ -13,6 +13,7 @@ This document lists notable changes and releases for `asciidoctest`.
 
 === Changed
 
+* **PEP 639 License Metadata, Submodule `__all__` Exports & Evergreen Test Names:** Adopted PEP 639 SPDX `license = "Apache-2.0"` metadata in `pyproject.toml`, declared explicit `__all__` across `core`, `parser`, `pytest_plugin`, `runner`, and `unittest_integration`, renamed `test_p0_remediation.py` / `test_p1_contracts.py` to evergreen domain test names, and replaced private `asciidoctrine` test mocks with public `asciidoctrine.parse_ast`.
 * Introduced `AsciiDoctestError(Exception)` (exported in `__all__`) as the base runtime exception for `asciidoctest`, and renamed/decoupled `AsciiDoctestFailure(AsciiDoctestError, AssertionError)` from `asciidoctrine.AsciiDocError` (plus internal `AsciiDoctestCase`) so parser-error handlers never catch failed doctest assertions.
 * Converted `TestFailureDetail` and `TestSuiteResult` from `TypedDict` to `@dataclass(frozen=True, slots=True)` with `__test__ = False` to prevent `PytestCollectionWarning`.
 * Cleaned up `ExecutableBlock` as `@dataclass(frozen=True, slots=True)` with frozen `MappingProxyType` `attributes`, public `markers`, `roles`, `section_title`, and `section_id` fields, removing private `_markers`/`_roles`/`_attributes`, `.content`/`.line_number` aliases, manual `has_marker()` re-parsing, and `"__section_title__"`/`"__section_id__"` dict smuggling.
