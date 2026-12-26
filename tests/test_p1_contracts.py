@@ -50,12 +50,12 @@ def test_ascii_doc_test_failure_inherits_error_and_assertion() -> None:
 def test_extract_blocks_fast_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import asciidoctest.parser as parser_mod
+    import asciidoctrine
 
     def boom(*_args: Any, **_kwargs: Any) -> Any:
         raise AssertionError("parse_ast should not be called when fast_check skips")
 
-    monkeypatch.setattr(parser_mod, "parse_ast", boom)
+    monkeypatch.setattr(asciidoctrine, "parse_ast", boom)
     doc_path = tmp_path / "doc.adoc"
     doc_path.write_text("= Title\n\nNo markers here.", encoding="utf-8")
     blocks = extract_blocks_file(doc_path)

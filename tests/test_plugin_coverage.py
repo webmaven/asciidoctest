@@ -359,7 +359,7 @@ def test_asciidoc_file_collect_parse_failure(
     from asciidoctrine import AsciiDocSyntaxError
 
     with patch(
-        "asciidoctest.pytest_plugin.extract_blocks",
+        "asciidoctest.parser.extract_blocks",
         side_effect=AsciiDocSyntaxError("Corrupt structure"),
     ):
         with pytest.raises(
@@ -703,7 +703,7 @@ def test_python_docstring_file_collect_extract_docstring_exception(
     from asciidoctrine import AsciiDocSyntaxError
 
     with patch(
-        "asciidoctest.pytest_plugin.extract_docstring_tests",
+        "asciidoctest.parser.extract_docstring_tests",
         side_effect=AsciiDocSyntaxError("Docstring parse error"),
     ):
         items = list(collector.collect())

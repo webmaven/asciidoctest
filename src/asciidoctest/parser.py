@@ -1,10 +1,9 @@
+from __future__ import annotations
+
 import ast
 import os
 import pathlib
-from typing import Any, Literal
-
-from asciidoctrine import might_contain_listings, parse_ast
-from asciidoctrine.nodes import Listing, Section
+from typing import TYPE_CHECKING, Any, Literal
 
 from asciidoctest.core import (
     INTERACTIVE_PROMPT_REGEX,
@@ -12,6 +11,20 @@ from asciidoctest.core import (
     ExecutableBlock,
     ExecutionMode,
 )
+
+if TYPE_CHECKING:
+    from asciidoctrine.nodes import Listing
+
+
+def _resolve_block_language(raw_language: str | None, markers: tuple[str, ...]) -> str:
+    """Resolve normalized block language from explicit language or shell markers."""
+    language = (raw_language or "").strip().lower()
+    if language:
+        return language
+    for marker in markers:
+        if marker.lower() in ("sh", "bash"):
+            return marker.lower()
+    return "python"
 
 
 def _listing_to_executable_block(
@@ -22,13 +35,7 @@ def _listing_to_executable_block(
 ) -> ExecutableBlock:
     """Convert an ``asciidoctrine.nodes.Listing`` AST node to an ``ExecutableBlock``."""
     markers = tuple(node.markers)
-    language = (node.language or "").strip().lower()
-    if not language:
-        language = "python"
-        for marker in markers:
-            if marker.lower() in ("sh", "bash"):
-                language = marker.lower()
-                break
+    language = _resolve_block_language(node.language, markers)
 
     code = node.stripped_code or node.plain_text
     is_interactive = bool(INTERACTIVE_PROMPT_REGEX.search(code))
@@ -48,6 +55,8 @@ def _listing_to_executable_block(
 
 def _extract_blocks_from_ast(ast_doc: Any) -> list[ExecutableBlock]:
     """Walk an AsciiDoc AST and extract ``ExecutableBlock`` items with section metadata."""
+    from asciidoctrine.nodes import Listing, Section
+
     blocks: list[ExecutableBlock] = []
     current_section_title = "Document"
     current_section_id = 0
@@ -80,6 +89,8 @@ def _extract_all_blocks(
     base_dir: str | os.PathLike[str] | None = None,
 ) -> list[ExecutableBlock]:
     """Parse AsciiDoc text and extract all ``ExecutableBlock`` items."""
+    from asciidoctrine import might_contain_listings, parse_ast
+
     if (
         fast_check
         and not (preprocess_directives and "include::" in content)
@@ -216,13 +227,7 @@ def extract_blocks_file(
 def _example_to_executable_block(ex: Any) -> ExecutableBlock:
     """Convert an ``asciidocstring.DocstringExample`` to an ``ExecutableBlock``."""
     markers = tuple(ex.markers)
-    language = (ex.language or "").strip().lower()
-    if not language:
-        language = "python"
-        for marker in markers:
-            if marker.lower() in ("sh", "bash"):
-                language = marker.lower()
-                break
+    language = _resolve_block_language(ex.language, markers)
 
     return ExecutableBlock(
         language=language,

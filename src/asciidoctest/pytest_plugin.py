@@ -1,20 +1,18 @@
+from __future__ import annotations
+
 import pathlib
 import re
 import types
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
-from asciidoctrine import AsciiDocError
 
-from asciidoctest.core import MARKER_REGEX, ExecutableBlock, ExecutionMode
-from asciidoctest.parser import (
-    extract_blocks,
-    extract_docstring_tests,
-    find_docstrings_in_py_file,
-)
-from asciidoctest.runner import AsciiDoctestFailure, run_blocks
+from asciidoctest.core import MARKER_REGEX
+
+if TYPE_CHECKING:
+    from asciidoctest.core import ExecutableBlock, ExecutionMode
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,10 +94,31 @@ def pytest_collect_file(
     return None
 
 
+class _AsciiDoctestItem(pytest.Item):
+    """Shared base item for AsciiDoc and Python docstring test execution."""
+
+    _fixtureinfo = _EMPTY_FIXTUREINFO
+
+    def repr_failure(
+        self,
+        excinfo: pytest.ExceptionInfo[BaseException],
+        style: Any = None,
+    ) -> Any:
+        from asciidoctest.runner import AsciiDoctestFailure
+
+        if isinstance(excinfo.value, AsciiDoctestFailure):
+            return str(excinfo.value)
+        return super().repr_failure(excinfo, style=style)
+
+
 class AsciiDocFile(pytest.File):
     """Custom collector for standalone .adoc files."""
 
     def collect(self) -> Iterable[pytest.Item | pytest.Collector]:
+        from asciidoctrine import AsciiDocError
+
+        from asciidoctest.parser import extract_blocks
+
         mode = _resolve_mode(self.config)
         content = self.path.read_text("utf-8")
 
@@ -127,10 +146,8 @@ class AsciiDocFile(pytest.File):
             raise ValueError(f"Failed to parse AsciiDoc file {self.path}: {e}") from e
 
 
-class AsciiDocItem(pytest.Item):
+class AsciiDocItem(_AsciiDoctestItem):
     """Test execution item for standalone AsciiDoc files."""
-
-    _fixtureinfo = _EMPTY_FIXTUREINFO
 
     def __init__(
         self, name: str, parent: pytest.Collector, blocks: list[ExecutableBlock]
@@ -139,17 +156,9 @@ class AsciiDocItem(pytest.Item):
         self.blocks = blocks
 
     def runtest(self) -> None:
-        shared_globals: dict[str, Any] = {}
-        run_blocks(self.blocks, globs=shared_globals, fail_fast=True)
+        from asciidoctest.runner import run_blocks
 
-    def repr_failure(
-        self,
-        excinfo: pytest.ExceptionInfo[BaseException],
-        style: Any = None,
-    ) -> Any:
-        if isinstance(excinfo.value, AsciiDoctestFailure):
-            return str(excinfo.value)
-        return super().repr_failure(excinfo, style=style)
+        run_blocks(self.blocks, globs={}, fail_fast=True)
 
     def reportinfo(self) -> tuple[pathlib.Path | str, int | None, str]:
         lineno = self.blocks[0].line if len(self.blocks) == 1 else 0
@@ -172,6 +181,13 @@ class PythonDocstringFile(pytest.File):
         return module
 
     def collect(self) -> Iterable[pytest.Item | pytest.Collector]:
+        from asciidoctrine import AsciiDocError
+
+        from asciidoctest.parser import (
+            extract_docstring_tests,
+            find_docstrings_in_py_file,
+        )
+
         mode = _resolve_mode(self.config)
         try:
             docstrings = find_docstrings_in_py_file(self.path)
@@ -189,10 +205,8 @@ class PythonDocstringFile(pytest.File):
                 pass
 
 
-class DocstringTestItem(pytest.Item):
+class DocstringTestItem(_AsciiDoctestItem):
     """Test execution item for Python docstring test blocks."""
-
-    _fixtureinfo = _EMPTY_FIXTUREINFO
 
     def __init__(
         self,
@@ -206,6 +220,8 @@ class DocstringTestItem(pytest.Item):
         self.blocks = blocks
 
     def runtest(self) -> None:
+        from asciidoctest.runner import run_blocks
+
         try:
             parent = getattr(self, "parent", None)
             if isinstance(parent, PythonDocstringFile):
@@ -220,17 +236,7 @@ class DocstringTestItem(pytest.Item):
             raise RuntimeError(f"Error executing module {self.path}: {e}") from e
 
         # Run docstring tests in a copy of the module's globals dictionary
-        globals_copy = dict(module.__dict__)
-        run_blocks(self.blocks, globs=globals_copy, fail_fast=True)
-
-    def repr_failure(
-        self,
-        excinfo: pytest.ExceptionInfo[BaseException],
-        style: Any = None,
-    ) -> Any:
-        if isinstance(excinfo.value, AsciiDoctestFailure):
-            return str(excinfo.value)
-        return super().repr_failure(excinfo, style=style)
+        run_blocks(self.blocks, globs=dict(module.__dict__), fail_fast=True)
 
     def reportinfo(self) -> tuple[pathlib.Path | str, int | None, str]:
         return self.path, self.lineno, f"Python Docstring: {self.name}"

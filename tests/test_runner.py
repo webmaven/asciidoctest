@@ -198,9 +198,7 @@ def test_non_interactive_failure_reporting():
 def test_parse_invalid_asciidoc_error():
     from unittest.mock import patch
 
-    with patch(
-        "asciidoctest.parser.parse_ast", side_effect=Exception("Lark Exception")
-    ):
+    with patch("asciidoctrine.parse_ast", side_effect=Exception("Lark Exception")):
         with pytest.raises(Exception) as exc_info:
             extract_blocks("[source,python,test]\n----\nx = 1\n----\n", mode="explicit")
     assert "Lark Exception" in str(exc_info.value)
@@ -654,3 +652,57 @@ def test_interleaved_runner_globs_isolation_reset_and_fail_fast() -> None:
     assert caught_as_parse_error is False
     assert isinstance(exc_info.value, AsciiDoctestError)
     assert seen_after_failure == []
+
+
+def test_custom_language_runner_open_session_preserves_state_across_interleaved_blocks():
+    """Any LanguageRunner implementing open_session() keeps session state across interleaved languages."""
+    from asciidoctest import ExecutableBlock, TestSuiteResult, run_blocks
+
+    events: list[str] = []
+
+    class _CountingSession:
+        def __init__(self, initial: int) -> None:
+            self.count = initial
+
+        def run_blocks(
+            self, blocks, *, fail_fast: bool = False, context_factory=None
+        ) -> TestSuiteResult:
+            for b in blocks:
+                self.count += 1
+                events.append(f"{b.code}:{self.count}")
+            return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
+
+    class _StatefulCustomRunner:
+        def open_session(self, globs=None):
+            return _CountingSession(initial=0)
+
+        def run(
+            self, blocks, *, globs=None, fail_fast: bool = False, context_factory=None
+        ) -> TestSuiteResult:
+            return self.open_session(globs).run_blocks(
+                blocks, fail_fast=fail_fast, context_factory=context_factory
+            )
+
+    class _NoopOtherRunner:
+        def run(
+            self, blocks, *, globs=None, fail_fast: bool = False, context_factory=None
+        ) -> TestSuiteResult:
+            for b in blocks:
+                events.append(f"other:{b.code}")
+            return TestSuiteResult(total=len(blocks), passed=len(blocks), failed=0)
+
+    blocks = [
+        ExecutableBlock(language="custom", code="a", line=1),
+        ExecutableBlock(language="other", code="mid", line=2),
+        ExecutableBlock(language="custom", code="b", line=3),
+    ]
+    res = run_blocks(
+        blocks,
+        language_runners={
+            "custom": _StatefulCustomRunner(),
+            "other": _NoopOtherRunner(),
+        },
+    )
+    assert res.ok
+    assert res.passed == 3
+    assert events == ["a:1", "other:mid", "b:2"]

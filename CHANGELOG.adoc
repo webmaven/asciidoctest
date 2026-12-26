@@ -26,6 +26,9 @@ This document lists notable changes and releases for `asciidoctest`.
 
 === Fixed
 
+* **Lazy `pytest11` Plugin Imports & Generalized `LanguageRunner.open_session()`:**
+  - Deferred `asciidoctrine`, `asciidoctest.parser`, and `asciidoctest.runner` imports in `pytest_plugin.py` and `parser.py` so loading the `pytest11` entry point no longer imports `asciidoctrine` before `pytest-cov` attaches its tracer.
+  - Replaced `isinstance(runner, PythonRunner)` in `run_blocks()` with an optional `open_session(globs)` hook on `LanguageRunner` (implemented on `PythonRunner`), deduplicated `_resolve_block_language()` across `_listing_to_executable_block()` and `_example_to_executable_block()`, and shared `_AsciiDoctestItem` failure rendering across pytest items.
 * Preserved Python `[shared]` and named `[shared=<ctx>]` state across interleaved non-Python language blocks in `run_blocks()` while retaining exact document execution order and section-boundary resets.
 * Restricted `is_interactive` prompt detection to `^[ \t]*>>>(?:\s|$)` so string literals containing `>>>` (such as `assert False, "a >>> b"`) execute as non-interactive blocks instead of silently passing doctest.
 * Rejected falsy marker attribute values (`False`, `"false"`, `"0"`, `"no"`, `"none"`) in `_has_marker_or_attr` and `block_get_shared_context` so `[source,python,shared=false]` and `test=false` do not enable markers.

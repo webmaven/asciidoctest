@@ -221,3 +221,23 @@ def test_python_docstring_collection_eager_google_without_prompt(pytester):
     result = pytester.runpytest("-v", "--asciidoctest-mode=eager")
     result.assert_outcomes(passed=0, failed=1)
     assert "AssertionError" in result.stdout.str()
+
+
+def test_pytest_plugin_import_does_not_eagerly_import_asciidoctrine():
+    """Importing asciidoctest.pytest_plugin must not import asciidoctrine or asciidocstring."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; "
+        "import asciidoctest.pytest_plugin; "
+        "assert 'asciidoctrine' not in sys.modules, 'asciidoctrine imported eagerly'; "
+        "assert 'asciidocstring' not in sys.modules, 'asciidocstring imported eagerly'"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout

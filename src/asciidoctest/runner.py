@@ -260,7 +260,7 @@ class _PythonSession:
 class PythonRunner:
     """Default :class:`LanguageRunner` for Python interactive and script blocks."""
 
-    def _open_session(self, globs: Mapping[str, Any] | None = None) -> _PythonSession:
+    def open_session(self, globs: Mapping[str, Any] | None = None) -> _PythonSession:
         return _PythonSession(globs)
 
     def run(
@@ -274,7 +274,7 @@ class PythonRunner:
         ]
         | None = None,
     ) -> TestSuiteResult:
-        return self._open_session(globs).run_blocks(
+        return self.open_session(globs).run_blocks(
             blocks,
             fail_fast=fail_fast,
             context_factory=context_factory,
@@ -342,18 +342,19 @@ def run_blocks(
     eligible = [b for b in blocks if b.language.strip().lower() in runners]
 
     acc = _SuiteAccumulator()
-    python_sessions: dict[str, _PythonSession] = {}
+    sessions: dict[str, Any] = {}
     lang_globs: dict[str, dict[str, Any]] = {}
     for lang, group in itertools.groupby(
         eligible, key=lambda b: b.language.strip().lower()
     ):
         runner = runners[lang]
         lang_blocks = list(group)
-        if isinstance(runner, PythonRunner):
-            session = python_sessions.get(lang)
+        open_session = getattr(runner, "open_session", None)
+        if callable(open_session):
+            session = sessions.get(lang)
             if session is None:
-                session = runner._open_session(shared_globals)
-                python_sessions[lang] = session
+                session = open_session(dict(shared_globals))
+                sessions[lang] = session
             result = session.run_blocks(
                 lang_blocks,
                 fail_fast=fail_fast,
