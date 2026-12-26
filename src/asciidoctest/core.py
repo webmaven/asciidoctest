@@ -95,7 +95,7 @@ class LanguageRunner(Protocol):
 
 
 _RUNNER_LOCK = threading.RLock()
-LANGUAGE_RUNNERS: dict[str, LanguageRunner] = {}
+_LANGUAGE_RUNNERS: dict[str, LanguageRunner] = {}
 
 
 def register_language_runner(language: str, runner: LanguageRunner) -> None:
@@ -104,19 +104,19 @@ def register_language_runner(language: str, runner: LanguageRunner) -> None:
     if not normalized:
         raise ValueError("Language name must not be empty")
     with _RUNNER_LOCK:
-        LANGUAGE_RUNNERS[normalized] = runner
+        _LANGUAGE_RUNNERS[normalized] = runner
 
 
 def get_language_runners(
     overrides: Mapping[str, LanguageRunner] | None = None,
-) -> dict[str, LanguageRunner]:
-    """Return a normalized snapshot of registered runners merged with *overrides*."""
+) -> MappingProxyType[str, LanguageRunner]:
+    """Return a read-only normalized snapshot of registered runners merged with *overrides*."""
     with _RUNNER_LOCK:
-        merged = dict(LANGUAGE_RUNNERS)
+        merged = dict(_LANGUAGE_RUNNERS)
     if overrides:
         for lang, runner in overrides.items():
             merged[lang.strip().lower()] = runner
-    return merged
+    return MappingProxyType(merged)
 
 
 INTERACTIVE_PROMPT_REGEX = re.compile(r"^[ \t]*>>>(?:\s|$)", re.MULTILINE)

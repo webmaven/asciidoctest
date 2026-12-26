@@ -16,12 +16,6 @@ from asciidoctest import (
     run_blocks,
     run_docstrings,
 )
-from asciidoctest.docstring_extractor import (
-    run_adoc as _orig_run_adoc,
-)
-from asciidoctest.docstring_extractor import (
-    run_docstrings as _orig_run_docstrings,
-)
 from asciidoctest.parser import (
     extract_blocks as _orig_extract_blocks,
 )
@@ -29,7 +23,9 @@ from asciidoctest.parser import (
     extract_blocks_file as _orig_extract_blocks_file,
 )
 from asciidoctest.runner import AsciiDoctestFailure as _orig_AsciiDoctestFailure
+from asciidoctest.runner import run_adoc as _orig_run_adoc
 from asciidoctest.runner import run_blocks as _orig_run_blocks
+from asciidoctest.runner import run_docstrings as _orig_run_docstrings
 from asciidoctest.unittest_integration import (
     DocFileSuite as _orig_DocFileSuite,
 )

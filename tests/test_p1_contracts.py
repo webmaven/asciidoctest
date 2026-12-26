@@ -18,7 +18,11 @@ from asciidoctest import (
     run_adoc,
     run_blocks,
 )
-from asciidoctest.core import LANGUAGE_RUNNERS, load_module_from_path
+from asciidoctest.core import (
+    _LANGUAGE_RUNNERS,
+    get_language_runners,
+    load_module_from_path,
+)
 from asciidoctest.parser import extract_docstring_tests
 from asciidoctest.runner import PythonRunner
 
@@ -136,8 +140,15 @@ def test_language_runner_protocol() -> None:
         assert res.ok is True
         assert res.passed == 1
         assert runner.seen == ["echo hi"]
+        runners = get_language_runners()
+        assert "dummy_lang" in runners
+        from types import MappingProxyType
+
+        assert isinstance(runners, MappingProxyType)
+        with pytest.raises(TypeError):
+            runners["x"] = runner  # type: ignore[index]
     finally:
-        LANGUAGE_RUNNERS.pop("dummy_lang", None)
+        _LANGUAGE_RUNNERS.pop("dummy_lang", None)
 
 
 def test_executable_block_has_marker() -> None:
@@ -475,10 +486,8 @@ def test_extract_docstring_tests_google_with_prompt_routes_to_auto(
     )
     seen_styles.clear()
     adoc_blocks = extract_docstring_tests(adoc_doc, mode="explicit")
-    assert seen_styles == ["asciidoc"]
+    assert seen_styles == ["auto"]
     assert len(adoc_blocks) == 1
-
-    from asciidoctest.parser import has_foreign_docstring_examples
 
     numpy_doc = (
         "Add.\n\n"
@@ -491,11 +500,16 @@ def test_extract_docstring_tests_google_with_prompt_routes_to_auto(
         ">>> 1 + 2\n"
         "3\n"
     )
-    assert has_foreign_docstring_examples(numpy_doc) is True
-    assert has_foreign_docstring_examples("`x`::\n  AsciiDoc param.\n") is False
     seen_styles.clear()
     numpy_blocks = extract_docstring_tests(numpy_doc, mode="eager")
     assert seen_styles == ["auto"]
     assert len(numpy_blocks) == 1
     assert numpy_blocks[0].is_interactive is True
     assert ">>> 1 + 2" in numpy_blocks[0].code
+
+    google_fenced = "Add.\n\nExamples:\n    ```python\n    x = 1\n    ```\n"
+    seen_styles.clear()
+    fenced_blocks = extract_docstring_tests(google_fenced, mode=None)
+    assert seen_styles == ["auto"]
+    assert len(fenced_blocks) == 1
+    assert "x = 1" in fenced_blocks[0].code

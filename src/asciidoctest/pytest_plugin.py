@@ -13,7 +13,6 @@ from asciidoctest.parser import (
     extract_blocks,
     extract_docstring_tests,
     find_docstrings_in_py_file,
-    has_foreign_docstring_examples,
 )
 from asciidoctest.runner import AsciiDoctestFailure, run_blocks
 
@@ -84,8 +83,8 @@ def pytest_collect_file(
             content = file_path.read_text("utf-8")
         except (OSError, UnicodeDecodeError):
             return None
-        # Quick pre-filter to catch AsciiDoc and foreign docstring example markers
-        if MARKER_REGEX.search(content) or has_foreign_docstring_examples(content):
+        # Quick pre-filter to catch AsciiDoc and interactive docstring example markers
+        if MARKER_REGEX.search(content):
             return PythonDocstringFile.from_parent(parent, path=file_path)
         config = getattr(parent, "config", None)
         if config is not None:

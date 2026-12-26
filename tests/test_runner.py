@@ -364,9 +364,10 @@ def test_language_runner_protocol_normalization_and_order() -> None:
     from collections.abc import Iterator, Sequence
 
     from asciidoctest.core import (
-        LANGUAGE_RUNNERS,
+        _LANGUAGE_RUNNERS,
         LanguageRunner,
         TestSuiteResult,
+        get_language_runners,
         register_language_runner,
     )
     from asciidoctest.runner import PythonRunner
@@ -405,7 +406,7 @@ def test_language_runner_protocol_normalization_and_order() -> None:
     # Register with uppercase + whitespace; verify normalized lookup and cleanup
     register_language_runner("  SQL  ", rec)
     try:
-        assert "sql" in LANGUAGE_RUNNERS
+        assert "sql" in get_language_runners()
         blocks = [
             MockBlock("x = 1", line_number=1, attributes={"test": "true"}),
             ExecutableBlock(language="SQL", code="SELECT 1", line=2),
@@ -417,7 +418,7 @@ def test_language_runner_protocol_normalization_and_order() -> None:
         assert execution_log == [("SQL", 2)]
         assert ctx_order == [1, 2, 3]
     finally:
-        LANGUAGE_RUNNERS.pop("sql", None)
+        _LANGUAGE_RUNNERS.pop("sql", None)
 
     # language_runners override merges over defaults without dropping "python"
     override_log: list[str] = []
