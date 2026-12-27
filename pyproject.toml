@@ -38,6 +38,9 @@ test = [
 ]
 docs = ["golem-docs>=0.2.0a1"]
 
+[project.scripts]
+asciidoctest = "asciidoctest.cli:main"
+
 [project.entry-points.pytest11]
 asciidoctest = "asciidoctest.pytest_plugin"
 

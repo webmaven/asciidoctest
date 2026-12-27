@@ -27,6 +27,7 @@ class AsciiDocTestFailure(AssertionError):
     def __init__(self, message: str, detail: TestFailureDetail | None = None) -> None:
         super().__init__(message)
         self.detail = detail
+        self.source: str | None = None
 
 
 class CustomDocTestRunner(doctest.DocTestRunner):
@@ -86,6 +87,15 @@ class CustomDocTestRunner(doctest.DocTestRunner):
         )
 
 
+class _DocumentState:
+    """Keep Python namespaces across separately reported blocks of one document."""
+
+    def __init__(self, initial: dict[str, Any]) -> None:
+        self.initial = initial.copy()
+        self.named: dict[str, dict[str, Any]] = {}
+        self.section: str | None = None
+
+
 class PythonRunner:
     def run(
         self,
@@ -96,6 +106,7 @@ class PythonRunner:
         | None = None,
         *,
         _shared_globals: dict[str, Any] | None = None,
+        _document: _DocumentState | None = None,
     ) -> list[TestFailureDetail]:
         failures: list[TestFailureDetail] = []
         optionflags = doctest.ELLIPSIS | doctest.IGNORE_EXCEPTION_DETAIL
@@ -106,28 +117,26 @@ class PythonRunner:
 
         ctx_factory = context_factory or null_context
 
-        named_contexts: dict[str, dict[str, Any]] = {}
-        current_section_id = None
-        initial_globals: dict[str, Any] = (
-            _shared_globals.copy() if _shared_globals is not None else {}
-        )
         default_shared: dict[str, Any] = (
             _shared_globals if _shared_globals is not None else {}
         )
+        document = _document or _DocumentState(default_shared)
+        initial_globals = document.initial
+        named_contexts = document.named
 
         for block in blocks:
             with ctx_factory(block) as test_env:
                 block_section_id = block.attributes.get("__section_id__")
                 if (
                     block_section_id is not None
-                    and current_section_id is not None
-                    and block_section_id != current_section_id
+                    and document.section is not None
+                    and block_section_id != document.section
                 ):
                     default_shared.clear()
                     default_shared.update(initial_globals)
                     named_contexts.clear()
                 if block_section_id is not None:
-                    current_section_id = block_section_id
+                    document.section = block_section_id
 
                 has_reset = block_has_reset_marker(block)
                 if has_reset:
@@ -232,6 +241,8 @@ def run_test_blocks(
     language_runners: dict[str, LanguageRunner] | None = None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
+    *,
+    _document: _DocumentState | None = None,
 ) -> None:
     if shared_globals is None:
         shared_globals = {}
@@ -260,6 +271,7 @@ def run_test_blocks(
                     lang_blocks,
                     context_factory=context_factory,
                     _shared_globals=shared_globals,
+                    _document=_document,
                 )
             else:
                 failures = runner.run(lang_blocks, context_factory=wrapped_ctx)

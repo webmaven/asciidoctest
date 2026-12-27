@@ -5,6 +5,14 @@ This document lists notable changes and releases for `asciidoctest`.
 
 == Unreleased
 
+=== Added
+
+* Run examples with `asciidoctest` or `python -m asciidoctest` (`#6`).
+
+=== Fixed
+
+* Preserve shared and named contexts between blocks in a single AsciiDoc document passed to `run_adoc_tests`.
+
 === Changed
 
 * **Documentation Portal (Golem Migration):** Migrated documentation build from Sphinx to Golem (`[tool.golem]` in `pyproject.toml`), added GitHub Pages deployment workflow (`.github/workflows/deploy-docs.yml`), and adopted the shared **Malachite** green/gold theme (`themes/malachite/`).

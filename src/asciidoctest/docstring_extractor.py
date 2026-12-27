@@ -14,7 +14,7 @@ from asciidoctest.core import (
     resolve_module,
 )
 from asciidoctest.parser import extract_docstring_tests, find_docstrings_in_py_file
-from asciidoctest.runner import AsciiDocTestFailure, run_test_blocks
+from asciidoctest.runner import AsciiDocTestFailure, _DocumentState, run_test_blocks
 
 
 class TestSuiteResult(TypedDict):
@@ -248,14 +248,22 @@ def _run_adoc_content(
     from asciidoctest.parser import parse_adoc_tests
 
     blocks = parse_adoc_tests(content, mode=mode)
+    block_globs = dict(globs)
+    document = _DocumentState(globs)
     for block in blocks:
         stats["total"] += 1
-        block_globs = dict(globs)
         try:
-            run_test_blocks([block], block_globs, language_runners, context_factory)
+            run_test_blocks(
+                [block],
+                block_globs,
+                language_runners,
+                context_factory,
+                _document=document,
+            )
             stats["passed"] += 1
         except AsciiDocTestFailure as e:
             if fail_fast:
+                e.source = name
                 raise
             stats["failed"] += 1
             detail: TestFailureDetail = {

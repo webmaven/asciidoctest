@@ -70,6 +70,21 @@ This model provides consistent execution across examples and tests documentation
 pip install asciidoctest
 ----
 
+== Command line
+
+Run examples in one or more trusted AsciiDoc files, Python files, or directories:
+
+[source,bash]
+----
+asciidoctest README.adoc
+python -m asciidoctest docs/ --mode=eager --no-fail-fast
+----
+
+The default mode is `explicit` and the command stops on the first failure.
+Use `--no-fail-fast` to report all test failures.
+In `eager` mode, unmarked Python blocks also run when a document has no explicit markers.
+The command returns 0 on success, 1 on test failure, and 2 for invalid arguments.
+
 == Pytest Integration
 
 AsciiDoctest automatically registers as a link:https://docs.pytest.org/[pytest] plugin. Simply execute `pytest` in your project directory:
