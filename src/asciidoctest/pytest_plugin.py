@@ -210,12 +210,20 @@ class PythonDocstringFile(pytest.File):
                     yield DocstringTestItem.from_parent(
                         self, name=f"{name}_docstring", lineno=lineno, blocks=tests
                     )
-            except AsciiDocError:
-                pass
+            except AsciiDocError as exc:
+                yield DocstringTestItem.from_parent(
+                    self,
+                    name=f"{name}_docstring",
+                    lineno=lineno,
+                    blocks=[],
+                    parse_error=exc,
+                )
 
 
 class DocstringTestItem(_AsciiDoctestItem):
     """Test execution item for Python docstring test blocks."""
+
+    parse_error: Exception | None = None
 
     def __init__(
         self,
@@ -223,13 +231,31 @@ class DocstringTestItem(_AsciiDoctestItem):
         parent: pytest.Collector,
         lineno: int,
         blocks: list[ExecutableBlock],
+        parse_error: Exception | None = None,
     ) -> None:
         super().__init__(name, parent)
         self.lineno = lineno
         self.blocks = blocks
+        self.parse_error = parse_error
 
     def runtest(self) -> None:
-        from asciidoctest.runner import run_blocks
+        from asciidoctest.core import TestFailureDetail
+        from asciidoctest.runner import AsciiDoctestFailure, run_blocks
+
+        if self.parse_error is not None:
+            msg = (
+                f"Failed to parse AsciiDoc docstring in {self.name} "
+                f"(line {self.lineno}): {self.parse_error}"
+            )
+            detail = TestFailureDetail(
+                lineno=self.lineno,
+                got=str(self.parse_error),
+                want="",
+                name=self.name,
+                message=msg,
+                source=str(self.path),
+            )
+            raise AsciiDoctestFailure(msg, detail=detail) from self.parse_error
 
         try:
             parent = getattr(self, "parent", None)

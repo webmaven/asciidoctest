@@ -680,7 +680,7 @@ def test_python_docstring_file_collect_syntax_error(
 def test_python_docstring_file_collect_extract_docstring_exception(
     tmp_path: pathlib.Path, request: pytest.FixtureRequest
 ) -> None:
-    """PythonDocstringFile.collect ignores individual docstring parsing exceptions."""
+    """PythonDocstringFile.collect surfaces docstring parse errors as failing DocstringTestItems."""
     py_file = tmp_path / "bad_doc.py"
     py_file.write_text(
         textwrap.dedent('''\
@@ -702,12 +702,16 @@ def test_python_docstring_file_collect_extract_docstring_exception(
 
     from asciidoctrine import AsciiDocSyntaxError
 
+    from asciidoctest.runner import AsciiDoctestFailure
+
     with patch(
         "asciidoctest.parser.extract_docstring_tests",
         side_effect=AsciiDocSyntaxError("Docstring parse error"),
     ):
         items = list(collector.collect())
-        assert items == []
+        assert len(items) == 1
+        with pytest.raises(AsciiDoctestFailure, match="Docstring parse error"):
+            items[0].runtest()
 
 
 def test_python_docstring_file_collect_mode_resolution(

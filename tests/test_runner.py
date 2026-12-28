@@ -229,14 +229,100 @@ def test_non_interactive_generic_exception():
     assert "TypeError: custom error" in str(exc_info.value)
 
 
-def test_extract_docstring_tests_unparseable_graceful():
+def test_extract_docstring_tests_plain_prose_fast_check_skips_parse():
+    """Plain prose without code markers short-circuits before calling asciidocstring.parse."""
     from unittest.mock import patch
 
     from asciidoctest.parser import extract_docstring_tests
 
-    with patch("asciidocstring.parse", side_effect=Exception("unparseable")):
-        blocks = extract_docstring_tests("some invalid docstring content")
+    with patch(
+        "asciidocstring.parse", side_effect=AssertionError("should not be called")
+    ):
+        blocks = extract_docstring_tests("some plain prose docstring content")
         assert blocks == []
+
+
+def test_extract_docstring_tests_strict_default_failure_reporting_and_salvage(tmp_path):
+    """strict=True (default) fails closed; runners record AsciiDocError as test failures; strict=False salvages blocks."""
+    import types
+
+    import pytest
+    from asciidocstring import AsciiDocstringWarning
+    from asciidoctrine import AsciiDocError
+
+    from asciidoctest import AsciiDoctestFailure, run_docstrings
+    from asciidoctest.parser import extract_docstring_tests
+
+    bad_prose_with_valid_test = (
+        "Summary line.\n\n"
+        "[source,python,test]\n"
+        "----\n"
+        "assert 1 + 1 == 2\n"
+        "----\n\n"
+        "Unclosed block below:\n\n"
+        "====\n"
+        "missing close\n"
+    )
+
+    # 1. Default strict=True raises AsciiDocError directly from extract_docstring_tests
+    with pytest.raises(AsciiDocError, match="Unclosed block delimiter"):
+        extract_docstring_tests(bad_prose_with_valid_test)
+
+    # 2. Explicit strict=False emits AsciiDocstringWarning and salvages valid sibling [source,python,test] block
+    with pytest.warns(AsciiDocstringWarning, match="Unclosed block delimiter"):
+        blocks = extract_docstring_tests(bad_prose_with_valid_test, strict=False)
+    assert len(blocks) == 1
+    assert "assert 1 + 1 == 2" in blocks[0].code
+
+    # 2b. Unrecoverable grammar error raises under default strict=True and degrades to [] under strict=False
+    hard_grammar_err = "[source,python\n----\nassert 1 == 1\n----\n"
+    with pytest.raises(AsciiDocError):
+        extract_docstring_tests(hard_grammar_err)
+    with pytest.warns(AsciiDocstringWarning):
+        assert extract_docstring_tests(hard_grammar_err, strict=False) == []
+
+    # 3. 3-dash typo closing a 4-dash [source,python,test] block fails loudly under default run_docstrings()
+    py_file = tmp_path / "broken_and_valid.py"
+    py_file.write_text(
+        "def broken():\n"
+        '    """Add numbers.\n\n'
+        "    [source,python,test]\n"
+        "    ----\n"
+        "    assert 2 + 2 == 5\n"
+        "    ---\n"
+        '    """\n\n'
+        "def valid():\n"
+        '    """Valid docstring.\n\n'
+        "    [source,python,test]\n"
+        "    ----\n"
+        "    assert 3 + 3 == 6\n"
+        "    ----\n"
+        '    """\n',
+        encoding="utf-8",
+    )
+
+    # fail_fast=False records broken() as 1 failed and still runs valid() as 1 passed
+    res = run_docstrings(py_file, mode="explicit", fail_fast=False)
+    assert not res.ok
+    assert res.total == 2
+    assert res.passed == 1
+    assert res.failed == 1
+    assert len(res.failures) == 1
+    assert "broken" in res.failures[0].name
+    assert "Unclosed verbatim block" in res.failures[0].message
+
+    # fail_fast=True raises AsciiDoctestFailure immediately on broken()
+    with pytest.raises(AsciiDoctestFailure, match="Unclosed verbatim block"):
+        run_docstrings(py_file, mode="explicit", fail_fast=True)
+
+    # Module target also records parse failure cleanly
+    mod = types.ModuleType("dyn_broken_mod")
+    mod.__doc__ = bad_prose_with_valid_test
+    mod_res = run_docstrings(mod, fail_fast=False)
+    assert not mod_res.ok and mod_res.failed == 1
+    with pytest.warns(AsciiDocstringWarning):
+        mod_salvaged = run_docstrings(mod, strict=False)
+    assert mod_salvaged.ok and mod_salvaged.passed == 1
 
 
 def test_package_exports():

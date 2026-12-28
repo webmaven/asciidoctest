@@ -163,14 +163,11 @@ class TestUnittestIntegration(unittest.TestCase):
                 ----
                 """
 
-        # Class with invalid docstring to trigger exception handling bypass
+        # Class with invalid docstring assigned dynamically (not a literal AST docstring on this test file)
         class InvalidDocClass:
-            """
-            [source,python
-            ----
-            Unparsable!
-            ----
-            """
+            pass
+
+        InvalidDocClass.__doc__ = "[source,python\n----\nUnparsable!\n----\n"
 
         # Set correct module ownership
         AdvancedSampleClass.__module__ = module_name
@@ -194,14 +191,15 @@ class TestUnittestIntegration(unittest.TestCase):
             result = unittest.TestResult()
             suite.run(result)
 
-            # Should have found exactly 2 valid test cases:
-            # - AdvancedSampleClass docstring test
-            # - nested_method docstring test
+            # Should have found 3 test cases:
+            # - AdvancedSampleClass docstring test (passes)
+            # - nested_method docstring test (passes)
+            # - InvalidDocClass malformed docstring (recorded as 1 failure, not silently skipped)
             # AdvancedSampleClassAlias is ignored since it's already discovered.
-            # InvalidDocClass exception block is bypassed gracefully.
             # Imported 'sqrt' is ignored because it belongs to 'math'.
-            self.assertEqual(result.testsRun, 2)
-            self.assertEqual(len(result.failures), 0)
+            self.assertEqual(result.testsRun, 3)
+            self.assertEqual(len(result.failures), 1)
+            self.assertIn("Malformed block attribute list", result.failures[0][1])
         finally:
             sys.modules.pop(module_name, None)
 
@@ -337,10 +335,14 @@ class TestUnittestIntegration(unittest.TestCase):
                 "asciidoctest.unittest_integration.extract_docstring_tests",
                 side_effect=AsciiDocSyntaxError("Parsing error simulation"),
             ):
-                # Should catch AsciiDocError and skip cleanly without raising
+                # Should collect a failing DocstringTestCase instead of silently skipping
                 suite = DocTestSuite(mod)
                 self.assertIsInstance(suite, unittest.TestSuite)
-                self.assertEqual(suite.countTestCases(), 0)
+                self.assertEqual(suite.countTestCases(), 1)
+                result = unittest.TestResult()
+                suite.run(result)
+                self.assertEqual(len(result.failures), 1)
+                self.assertIn("Parsing error simulation", result.failures[0][1])
         finally:
             sys.modules.pop(module_name, None)
 

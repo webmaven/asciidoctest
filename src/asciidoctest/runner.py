@@ -506,6 +506,31 @@ def _run_extracted_docstring_blocks(
             )
 
 
+def _record_docstring_parse_failure(
+    *,
+    label: str,
+    lineno: int,
+    exc: Exception,
+    acc: _SuiteAccumulator,
+    fail_fast: bool,
+    source: str | None = None,
+) -> None:
+    msg = f"{label} {exc}"
+    detail = TestFailureDetail(
+        lineno=lineno,
+        got=str(exc),
+        want="",
+        name=label,
+        message=msg,
+        source=source,
+    )
+    if fail_fast:
+        raise AsciiDoctestFailure(msg, detail=detail) from exc
+    acc.total += 1
+    acc.failed += 1
+    acc.failures.append(detail)
+
+
 def _run_tests_on_py_file(
     path: pathlib.Path,
     mode: ExecutionMode | None,
@@ -514,29 +539,39 @@ def _run_tests_on_py_file(
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
     fail_fast: bool = False,
+    strict: bool = True,
 ) -> None:
+    from asciidoctrine import AsciiDocError
+
     docstrings = find_docstrings_in_py_file(path)
     if not docstrings:
         return
 
-    extracted: list[tuple[str, list[ExecutableBlock]]] = []
-    for name, _lineno, docstring in docstrings:
-        tests = extract_docstring_tests(docstring, mode=mode)
-        if tests:
-            extracted.append((name, tests))
-
-    if not extracted:
-        return
-
-    try:
-        module = load_module_from_path(path)
-    except Exception as e:
-        raise RuntimeError(f"Error executing module {path}: {e}") from e
-
+    module: types.ModuleType | None = None
     source_str = str(path)
-    for name, tests in extracted:
+    for name, lineno, docstring in docstrings:
+        label = f"[{path}:{name}]"
+        try:
+            tests = extract_docstring_tests(docstring, mode=mode, strict=strict)
+        except AsciiDocError as exc:
+            _record_docstring_parse_failure(
+                label=label,
+                lineno=lineno,
+                exc=exc,
+                acc=acc,
+                fail_fast=fail_fast,
+                source=source_str,
+            )
+            continue
+        if not tests:
+            continue
+        if module is None:
+            try:
+                module = load_module_from_path(path)
+            except Exception as e:
+                raise RuntimeError(f"Error executing module {path}: {e}") from e
         _run_extracted_docstring_blocks(
-            label=f"[{path}:{name}]",
+            label=label,
             tests=tests,
             module_dict=module.__dict__,
             acc=acc,
@@ -555,14 +590,29 @@ def _run_tests_on_module(
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
     fail_fast: bool = False,
+    strict: bool = True,
 ) -> None:
+    from asciidoctrine import AsciiDocError
+
     source_str = getattr(mod, "__file__", None)
     for name, docstring in iter_module_docstrings(mod):
-        tests = extract_docstring_tests(docstring, mode=mode)
+        label = f"[{name}]"
+        try:
+            tests = extract_docstring_tests(docstring, mode=mode, strict=strict)
+        except AsciiDocError as exc:
+            _record_docstring_parse_failure(
+                label=label,
+                lineno=1,
+                exc=exc,
+                acc=acc,
+                fail_fast=fail_fast,
+                source=source_str,
+            )
+            continue
         if not tests:
             continue
         _run_extracted_docstring_blocks(
-            label=f"[{name}]",
+            label=label,
             tests=tests,
             module_dict=mod.__dict__,
             acc=acc,
@@ -578,6 +628,7 @@ def run_docstrings(
     *,
     mode: ExecutionMode | None = "explicit",
     fail_fast: bool = False,
+    strict: bool = True,
     language_runners: Mapping[str, LanguageRunner] | None = None,
     context_factory: Callable[[ExecutableBlock], AbstractContextManager[dict[str, Any]]]
     | None = None,
@@ -591,6 +642,7 @@ def run_docstrings(
             mode=mode,
             acc=acc,
             fail_fast=fail_fast,
+            strict=strict,
             language_runners=language_runners,
             context_factory=context_factory,
         )
@@ -606,6 +658,7 @@ def run_docstrings(
             mode=mode,
             acc=acc,
             fail_fast=fail_fast,
+            strict=strict,
             language_runners=language_runners,
             context_factory=context_factory,
         )
@@ -619,6 +672,7 @@ def run_docstrings(
                 mode=mode,
                 acc=acc,
                 fail_fast=fail_fast,
+                strict=strict,
                 language_runners=language_runners,
                 context_factory=context_factory,
             )
@@ -629,6 +683,7 @@ def run_docstrings(
                     mode=mode,
                     acc=acc,
                     fail_fast=fail_fast,
+                    strict=strict,
                     language_runners=language_runners,
                     context_factory=context_factory,
                 )

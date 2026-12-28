@@ -259,20 +259,38 @@ def extract_docstring_tests(
     mode: ExecutionMode | None = "explicit",
     fast_check: bool = True,
     style: Literal["asciidoc", "auto", "google", "numpy", "sphinx"] = "auto",
+    strict: bool = True,
 ) -> list[ExecutableBlock]:
-    """Extract :class:`ExecutableBlock` items from a Python docstring."""
+    """Extract :class:`ExecutableBlock` items from a Python docstring.
+
+    Under the default ``strict=True``, malformed AsciiDoc syntax raises
+    :class:`asciidoctrine.AsciiDocError`. When ``strict=False`` is passed
+    explicitly, syntax errors emit :class:`asciidocstring.AsciiDocstringWarning`
+    and any valid sibling blocks are salvaged via permissive parsing.
+    """
     if fast_check and mode == "explicit" and not MARKER_REGEX.search(docstring):
         return []
 
     import asciidocstring
-    from asciidoctrine import AsciiDocError
 
-    try:
-        doc_doc = asciidocstring.parse(docstring, style=style)
-    except AsciiDocError:
-        return []
+    doc_doc = asciidocstring.parse(docstring, strict=strict, style=style)
+    if not strict and doc_doc.parse_failed:
+        from asciidoctrine import AsciiDocError, parse_ast
 
-    all_blocks = [_example_to_executable_block(ex) for ex in doc_doc.examples]
+        salvage_source = doc_doc.to_asciidoc() or doc_doc.clean_source
+        try:
+            salvaged_ast = parse_ast(
+                salvage_source,
+                preprocess_directives=False,
+                strict=False,
+            )
+        except AsciiDocError:
+            salvaged_ast = None
+        all_blocks = (
+            _extract_blocks_from_ast(salvaged_ast) if salvaged_ast is not None else []
+        )
+    else:
+        all_blocks = [_example_to_executable_block(ex) for ex in doc_doc.examples]
     return _select_blocks_by_mode(all_blocks, mode)
 
 
