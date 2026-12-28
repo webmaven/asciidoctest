@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import os
 import pathlib
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from asciidoctest.core import (
     INTERACTIVE_PROMPT_REGEX,
@@ -13,6 +13,7 @@ from asciidoctest.core import (
 )
 
 if TYPE_CHECKING:
+    from asciidocstring import DocstringStyle
     from asciidoctrine.nodes import Listing
 
 __all__ = [
@@ -258,7 +259,7 @@ def extract_docstring_tests(
     *,
     mode: ExecutionMode | None = "explicit",
     fast_check: bool = True,
-    style: Literal["asciidoc", "auto", "google", "numpy", "sphinx"] = "auto",
+    style: DocstringStyle = "auto",
     strict: bool = True,
 ) -> list[ExecutableBlock]:
     """Extract :class:`ExecutableBlock` items from a Python docstring.
