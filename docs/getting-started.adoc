@@ -18,7 +18,7 @@ To install with development and documentation dependencies:
 
 [source,bash]
 ----
-pip install -e ".[test,docs]"
+pip install -e ".[test]" --group docs
 ----
 
 == Pytest Integration
